@@ -45,6 +45,7 @@ nav:
       - Plugins: plugins.md
       - UI plugins: ui-plugins.md
       - Filter plugins: filter-plugins.md
+      - Write workflows with an agent: agent-guide.md
   - Reference:
       - API: reference.md
   - Tool selector: selector.html

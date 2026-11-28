@@ -23,6 +23,8 @@ versions may include breaking changes).
   `fail`, `require_action`, the `_if` forms, and `reject` / `reject_if` of a constraint. The task outcome
   carries it as `signal_context` in each `batch` and `history` answer, so a client reads the data and does
   not parse the message. The context is checked and copied on every call of the method.
+- A docs page for a coding agent that writes workflows, "Write workflows with an agent": the part of
+  Winslow for each need, the question each gate answers, and the rules of a task.
 
 ### Changed
 
