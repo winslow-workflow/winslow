@@ -105,9 +105,8 @@ def test_the_mcp_metadata_names_the_issuer_as_the_authorization_server(tmp_path)
 
 
 def test_a_token_names_its_user_its_groups_and_its_id(tmp_path):
-    context = verified(
-        backend(tmp_path), minted(sub="eve", groups=["WinslowProdViewers"])
-    )
+    token = minted(sub="eve", groups=["WinslowProdViewers"])
+    context = verified(backend(tmp_path), token)
     assert (context.user, context.credential, context.credential_id) == (
         "eve",
         CredentialKind.OIDC,
@@ -116,8 +115,9 @@ def test_a_token_names_its_user_its_groups_and_its_id(tmp_path):
     # eve has no policy entry: the groups the token asserts grant the scopes.
     assert context.allows("etl", Permission.VIEW_TASK)
     assert not context.allows("etl", Permission.RUN_TASK)
+    # The expiry of the same token. A second token can fall in the next second.
     assert context.expires_at == float(
-        jwt.decode(minted(), options={"verify_signature": False})["exp"]
+        jwt.decode(token, options={"verify_signature": False})["exp"]
     )
 
 
