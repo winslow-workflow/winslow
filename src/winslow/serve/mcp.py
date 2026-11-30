@@ -281,6 +281,14 @@ class McpEndpoint:
         return await self._read(SessionClient.history, session_id=session_id)
 
     @tool
+    async def batch(self, session_id: str, batch_uuid: str | None = None) -> dict:
+        """Return the outcomes of one batch. Each task has its status and its
+        signal_message, which is the text behind a BLOCKED, FAILED or
+        ACTION_REQUIRED status. Without batch_uuid, the tool reads the latest
+        batch of the session."""
+        return await self._read(SessionClient.batch, batch_uuid, session_id=session_id)
+
+    @tool
     async def record_detail(
         self, session_id: str, batch_uuid: str, task_key: str
     ) -> dict:

@@ -374,6 +374,13 @@ class SessionClient(Port):
         many=True,
         doc="Return a BatchOutcome per batch, with the per-task outcomes.",
     )
+    batch = Read(
+        requires=Permission.VIEW_TASK,
+        batch_uuid=(str | None, None),
+        result=BatchOutcome,
+        doc="Return the BatchOutcome of one batch, with the per-task outcomes. "
+        "None reads the latest batch of the session.",
+    )
     log_tail = Read(
         requires=Permission.VIEW_TASK,
         batch_uuid=str,

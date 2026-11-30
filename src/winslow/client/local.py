@@ -222,11 +222,33 @@ class LocalSessionClient(SessionClient):
         return RecordDetail.from_record(self._record(batch_uuid, task_key))
 
     def history(self):
+        return tuple(self._outcome(batch) for batch in self._workflow.runner.batches)
+
+    def _outcome(self, batch):
+        store = self._workflow.runner.record_store(batch.uuid)
+        return BatchOutcome.from_batch(batch, store)
+
+    def batch(self, batch_uuid=None):
+        return self._outcome(self._batch(batch_uuid))
+
+    def _batch(self, batch_uuid):
         runner = self._workflow.runner
-        return tuple(
-            BatchOutcome.from_batch(batch, runner.record_store(batch.uuid))
-            for batch in runner.batches
-        )
+        # None arrives from an omitted wire field. It names the latest batch.
+        if batch_uuid is None:
+            batches = runner.batches
+            if not batches:
+                raise RequestError(
+                    f"{self.session_id} has no batch yet - submit run_tasks or "
+                    f"check_tasks, then read the batch again."
+                )
+            return batches[-1]
+        batch = runner.get_batch(batch_uuid)
+        if batch is None:
+            raise RequestError(
+                f"batch {batch_uuid!r} is not in the history of "
+                f"{self.session_id} - read history for the batch uuids."
+            )
+        return batch
 
     def log_tail(self, batch_uuid, task_key, limit=None):
         # None arrives from an omitted wire field. The default lives here.

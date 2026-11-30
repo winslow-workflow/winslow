@@ -181,6 +181,9 @@ class McpSessionPort:
             CODEC.decode(BatchOutcome, row) for row in _aslist(self._call("history"))
         )
 
+    def batch(self, batch_uuid=None):
+        return CODEC.decode(BatchOutcome, self._call("batch", batch_uuid=batch_uuid))
+
     def log_tail(self, batch_uuid, key, limit=200):
         return [
             str(line)
@@ -347,6 +350,8 @@ def test_a_run_completes_and_serves_its_records(port):
     batch = finished_batch(lane, ack.batch_uuid)
 
     assert batch.tasks[key].status == "COMPLETED"
+    assert lane.batch(ack.batch_uuid) == batch
+    assert lane.batch() == batch
     assert lane.snapshot().tasks[key] == "COMPLETED"
     detail = lane.record_detail(ack.batch_uuid, key)
     assert detail.info.key == key
