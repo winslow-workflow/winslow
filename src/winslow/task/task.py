@@ -158,14 +158,11 @@ class Task(_ParameterizationBase):
                 f"constraint (valid_types=[{valid_names}])."
             )
 
-    def __init__(self, workflow_config, parameters=None, root_dir=None):
+    def __init__(self, workflow_config, parameters=None):
 
         super().__init__(parameters=parameters)
 
         self.workflow_config = workflow_config
-        # The project root of the workflow, or None. A task reads a project
-        # file relative to it (see ReviewCycle.review_folder).
-        self.root_dir = root_dir
 
         if self.is_premier and self.is_terminal:
             raise MisconfigurationError(
@@ -175,6 +172,7 @@ class Task(_ParameterizationBase):
         # The graph sets these after it initializes the tasks.
         self._index = None
         self._dependent_tasks = None
+        self._declared_dependency_classes = ()
         self._priority = None
 
         # The workflow stamps these at graph build (see

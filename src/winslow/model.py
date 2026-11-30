@@ -355,6 +355,39 @@ class DependencyStatus:
 
 
 @dataclass(frozen=True)
+class ReviewerFiles:
+    """Where a reviewer writes its next round (see ReviewFiles)."""
+
+    folder: str
+    next_round: int
+    # The actioned count of each reviewed producer, which a round writes as
+    # its seen value.
+    actioned_counts: dict[str, int]
+
+
+@dataclass(frozen=True)
+class ProducerReview:
+    """The state of one producer with one reviewer (see ReviewFiles). round and
+    path are None when the reviewer has no round, or no file for the producer
+    in its last round."""
+
+    round: int | None
+    path: str | None
+    pending: bool
+    at_limit: bool
+
+
+@dataclass(frozen=True)
+class ReviewFiles:
+    """The review files of one task, for an agent that writes them by hand:
+    reviewer is set for a Reviewer task, producer for a Producer task, keyed by
+    the reviewer key."""
+
+    reviewer: ReviewerFiles | None
+    producer: dict[str, ProducerReview] | None
+
+
+@dataclass(frozen=True)
 class TaskOutcome:
     """The outcome of one task in one batch: the status of the record store
     plus the record fields a history row shows."""

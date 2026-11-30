@@ -15,8 +15,8 @@ MODULE_VARIABLE = "WINSLOW_SETTINGS_MODULE"
 # the working directory the way the workflows are, when the variable is unset.
 MODULE_FILE = "settings.py"
 # The directory settings that take an {env} placeholder. It resolves to ENV, so
-# each environment keeps its own sessions, caches and logs.
-ENV_DIRECTORIES = ("STATE_DIR", "CACHE_DIR", "LOG_DIR")
+# each environment keeps its own sessions, caches, logs and reviews.
+ENV_DIRECTORIES = ("STATE_DIR", "CACHE_DIR", "LOG_DIR", "REVIEWS_DIR")
 
 
 @dataclass(frozen=True)

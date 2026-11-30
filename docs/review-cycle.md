@@ -1,159 +1,189 @@
-# The review cycle
+# Reviews
 
-A producer task makes work. A reviewer task depends on it, reviews the work, and can send it back. The cycle
-lives in review files: each task reads them in its own gate and check, so every status is the answer of the
-check of that task. The graph stays acyclic.
+A producer task makes work, and reviewer tasks review it and can send it back. A producer can have several
+reviewers, for example one for facts and one for style, and a reviewer can review several producers. Each task reads
+the review files in its own gate and check, so every status is the answer of the check of that task. The graph stays
+acyclic.
 
-## Declare the two tasks
+## Declare the tasks
 
-Both tasks declare the `ReviewCycle` mixin before `Task`, a role, and the same review folder:
+A producer declares the `Producer` mixin before `Task`. A reviewer declares `Reviewer` and depends on the producers
+that it reviews:
 
 ```python
-from winslow import ReviewCycle, ReviewRole, Task
+from winslow import Parameter, Producer, Reviewer, Task
 
 
-class WriteClaims(ReviewCycle, Task):
-    review_role = ReviewRole.PRODUCER
-    review_path = "research/claims.reviews"
+class WriteChapter(Producer, Task):
+    chapter = Parameter(values=("1", "2", "3"))
 
     def can_check(self):
-        failures, limit = self.get_failures(), self.get_max_reviews()
-        at_limit = self.get_current_review_count() >= limit
-        self.block_if(failures and at_limit, f"{limit} reviews, the last has failures",
-                      context={"failures": failures})
+        at_limit = self.failures_at_limit()
+        self.block_if(at_limit, "a reviewer reached its limit", context={"failures": at_limit})
         return True
 
     def check(self):
-        failures = self.get_failures()
+        failures = self.review_failures()
         if failures:
-            self.require_action(f"the review has {len(failures)} failures", context={"failures": failures})
-        return claims_are_whole()
+            self.require_action("the reviews have failures", context={"failures": failures})
+        return chapter_is_written(self.chapter)
 
 
-class ReviewClaims(ReviewCycle, Task):
-    review_role = ReviewRole.REVIEWER
-    review_path = "research/claims.reviews"
-    dependencies = WriteClaims
+class CheckFacts(Reviewer, Task):
+    dependencies = [WriteChapter, FetchSources]
 
     def can_check(self):
-        failures, limit = self.get_failures(), self.get_max_reviews()
-        at_limit = self.get_current_review_count() >= limit
-        message = f"{limit} reviews, the last has failures" if at_limit else f"{len(failures)} failures to fix"
-        self.block_if(failures, message, context={"failures": failures})
+        pending = self.pending_failures()
+        counts = {key: len(failures) for key, failures in pending.items()}
+        self.block_if(self.limit_reached(), "the limit is reached", context={"pending": counts})
+        self.block_if(pending, f"{len(pending)} tasks to fix", context={"pending": counts})
+        elsewhere = self.pending_elsewhere()
+        self.block_if(elsewhere, "waiting for another reviewer", context={"tasks": elsewhere})
         return True
 
     def check(self):
         if self.review_is_wanted():
-            self.require_action("the work is not reviewed as it stands")
+            self.require_action("the chapters are not reviewed as they stand")
         return True
+
+
+class CheckStyle(Reviewer, Task):
+    dependencies = WriteChapter
+    # The same can_check and check as CheckFacts. Put them in a shared base
+    # class when several reviewers use them.
 ```
 
-The mixin reads and writes the review files. The gates and the checks belong to the tasks. The
-[signal context](tasks.md#attach-data-to-a-signal) carries the failures to a client, which reads them from
-`signal_context` and does not parse the message.
+A reviewer reviews its dependencies that are producers. `FetchSources` is a plain dependency of `CheckFacts`. To
+depend on a producer without reviewing it, override `reviews(task)` and return false for it.
 
-Each review cycle task declares a role and a review folder, and no `check_ttl`. `review_path` is relative to
-the project root. A task with parameters overrides `get_review_path()`, so each instance has its own folder.
-A reviewer and its producer read the same folder.
+The mixins read and write the review files. The gates and the checks belong to the tasks, so every status shows in the
+code of the task. The [signal context](tasks.md#attach-data-to-a-signal) carries the failures to a client, which
+reads them from `signal_context` and does not parse the message.
 
 ## The review files
 
-The review folder holds `review-1.yaml`, `review-2.yaml`, and so on:
+Each reviewer has a folder under [`REVIEWS_DIR`](settings.md), named by the identity of the workflow and the identity
+key of the reviewer. Each round is a folder in it with one file for each producer, named by the identity key of the
+producer:
 
-```yaml
-failures:            # a list of mappings, empty when the review passed
-  - claim: "040.7"
-    says: "The quote gives the date, not who commanded."
-actioned: true       # set by the producer once it has changed the work
+```
+.winslow/local/reviews/story-e6a45029/
+├── check-facts-1c9e04aa/
+│   ├── review-1/
+│   │   ├── write-chapter-524b2a84.yaml
+│   │   └── write-chapter-b8ab98ab.yaml
+│   └── review-2/
+└── check-style-7f31d2b0/
+    └── review-1/
 ```
 
-Each file holds a mapping with a `failures` list. The reviewer writes each file. The producer sets
-`actioned: true` on the last file. The last file is the one with the highest number, and a gap in the
-numbers changes nothing. A missing folder means no review. A date in a file stays text.
+```yaml
+failures:            # a list of mappings, empty when this producer passed the round
+  - says: "chapter 2 kills Mara, chapter 3 has her at the wedding"
+actioned: false      # the producer sets true after it changed its work
+seen: 2              # the actioned count of the producer when the review started
+```
+
+The reviewer writes a whole round at once, so a reader sees a whole round or none. A producer sets `actioned: true` in
+its own files, so no two producers write the same file. A failure that concerns two producers goes into the file of
+each. The sessions of one workflow identity share the files.
+
+## A fix asks every reviewer again
+
+The actioned count of a producer is the number of its files, in all rounds of all its reviewers, that have failures
+and are actioned. A reviewer writes the count into each file as `seen`. When the producer fixes a failure for one
+reviewer, its count grows, so every reviewer whose last file shows another count is asked for a new round. The final
+work is then the work that every reviewer passed.
 
 ## The statuses
 
-With the tasks above, the last review file gives these statuses. The first row that matches holds:
+A producer is pending with a reviewer when its file in the last round of that reviewer has failures and is not
+actioned. The limit is `max_reviews`, `3` by default: the rounds in which one reviewer finds failures in one producer.
+With the gates above, the first row that matches holds.
 
-| Last review file | Producer | Reviewer |
-|---|---|---|
-| failures, not actioned, `get_current_review_count() >= get_max_reviews()` | `BLOCKED` | `BLOCKED` |
-| failures, not actioned | `ACTION_REQUIRED` | `BLOCKED` |
-| none | its own check | `ACTION_REQUIRED` |
-| actioned | its own check | `ACTION_REQUIRED` |
-| no failures, not actioned | its own check | `COMPLETED` |
+A producer answers across all its reviewers:
 
-The first row ends the cycle at `max_reviews`, which is `3` by default. Override `get_max_reviews()` to set
-it per task. A person resolves the last review outside the workflow, for example by clearing the folder, and
-the next check answers from the files as they are then.
+| Situation | Status |
+|---|---|
+| pending with a reviewer, at the limit | `BLOCKED` |
+| pending with any reviewer | `ACTION_REQUIRED` |
+| otherwise | its own check |
 
-`ACTION_REQUIRED` asks for work outside Winslow. A task with a `run` returns false from `check` instead, so
-Winslow runs it.
+A reviewer answers from its own last round and its producers:
+
+| Situation | Status |
+|---|---|
+| a producer is pending in its last round, at the limit | `BLOCKED` |
+| a producer is pending in its last round | `BLOCKED` |
+| a producer is pending with another reviewer | `BLOCKED` |
+| no round, a producer has no file in it, a count differs from `seen`, or a file was actioned | `ACTION_REQUIRED` |
+| otherwise | `COMPLETED` |
+
+At the limit a person resolves the failures outside the workflow, for example by setting `actioned` by hand. A reviewer
+whose producers are all skipped completes on an empty round.
+
+`ACTION_REQUIRED` asks for work outside Winslow. A task with a `run` returns false from `check` instead, so Winslow
+runs it, and the run fixes the work and calls `mark_actioned()`.
 
 ## The methods
 
-| Name | Meaning |
-|---|---|
-| `get_review_path()` | the review folder, `review_path` by default |
-| `get_max_reviews()` | the limit of the cycle, `max_reviews` by default |
-| `get_current_review_count()` | the highest number of a review file, `0` when there is none |
-| `get_failures()` | the failures of the last file, empty when there is no file or it is actioned |
-| `review_is_wanted()` | true when there is no file or the last one is actioned |
-| `write_review(failures)` | for the reviewer: writes the next file and returns its path |
-| `mark_actioned()` | for the producer: sets `actioned: true` on the last file and returns its path |
+| Name | Mixin | Meaning |
+|---|---|---|
+| `review_failures()` | `Producer` | `{reviewer key: failures}` of each reviewer it is pending with |
+| `failures_at_limit()` | `Producer` | the part of `review_failures()` at the limit |
+| `mark_actioned(reviewer_key=None)` | `Producer` | actions its pending files below the limit, or the one named |
+| `get_reviewer_keys()` | `Producer` | the identity keys of its reviewers |
+| `get_reviewed_keys()` | `Reviewer` | the identity keys of its producers, in pipeline order |
+| `reviews(task)` | `Reviewer` | true when it reviews this producer dependency, true by default |
+| `get_max_reviews()` | `Reviewer` | the limit, `max_reviews` by default |
+| `get_current_review_count()` | `Reviewer` | its highest round number, `0` when there is none |
+| `pending_failures()` | `Reviewer` | `{producer key: failures}` of each pending producer in its last round |
+| `limit_reached()` | `Reviewer` | true when a pending producer in its last round is at the limit |
+| `pending_elsewhere()` | `Reviewer` | the keys of its producers that are pending with another reviewer |
+| `review_is_wanted()` | `Reviewer` | true when no producer is pending anywhere and a new round is wanted |
+| `actioned_counts()` | `Reviewer` | `{producer key: actioned count}`, read when a review starts |
+| `write_review(failures, seen)` | `Reviewer` | writes the next round and returns its folder |
 
-`write_review` and `mark_actioned` write to a temporary name and move the file into place, so a reader sees
-a whole file. `mark_actioned` works on a last file that has failures and is below the limit.
-
-A producer and a reviewer with a `run` go round the cycle in run batches:
+`write_review` takes `{producer key: failures}`, where a producer that is left out passes, and `seen`, the result of
+`actioned_counts()` from the start of the review:
 
 ```python
-class DraftReport(ReviewCycle, Task):
-    review_role = ReviewRole.PRODUCER
-    review_path = "reviews/report"
-
-    def check(self):
-        return not self.get_failures() and report_exists()
-
-    def run(self):
-        write_the_report()
-        if self.get_failures():
-            self.mark_actioned()
-
-
-class ReviewReport(ReviewCycle, Task):
-    review_role = ReviewRole.REVIEWER
-    review_path = "reviews/report"
+class ReviewReport(Reviewer, Task):
     dependencies = DraftReport
 
     def check(self):
         return not self.review_is_wanted()
 
     def run(self):
-        self.write_review(review_the_report())
+        seen = self.actioned_counts()
+        self.write_review({key: review_the_report() for key in self.get_reviewed_keys()}, seen)
 ```
 
-The gates of the first example apply to this pair too. In a run batch the producer is processed before its
-reviewer, so the producer acts on a new review in the next batch.
+## How Winslow runs a review task
 
-## How Winslow runs a review cycle task
+- A batch that names a reviewer also takes its producers. Each producer is a full task of the batch: it has an outcome
+  with its message and context, and the batch options apply to it, `force_run` and `force_success` included.
+- A run batch checks a producer and a reviewer each time, also when its status passes, because its review files can
+  change. In a run batch the producers are processed before their reviewer.
+- A producer and a reviewer have no [check TTL](sessions.md#trust-a-verified-success-check_ttl). After a restore, they
+  check their review files again.
 
-- A batch that names a reviewer also takes its producer, each dependency with the producer role. The
-  producer is a full task of the batch: it has an outcome with its message and context, and the batch
-  options apply to it, `force_run` and `force_success` included. A batch that names a producer takes
-  nothing more.
-- A run batch checks a review cycle task each time, also when its status passes, because its review files
-  can change.
-- A review cycle task has no [check TTL](sessions.md#trust-a-verified-success-check_ttl). After a restore, a
-  producer that passed in the earlier process checks its review files again.
+## Read the files from a client
 
-## Read the producer from the reviewer
-
-The `dependency_statuses` read of a [served session](serve.md) returns the live status of each dependency of
-a task, in pipeline order:
+An agent outside Winslow writes rounds and sets `actioned` by hand. The `review_files` read of a
+[served session](serve.md) gives it the absolute paths:
 
 ```json
-[{"key": "write-claims-7120c55b", "label": "write-claims ('040')", "status": "ACTION_REQUIRED"}]
+{"reviewer": {"folder": "/srv/story/.winslow/local/reviews/story-e6a45029/check-facts-1c9e04aa",
+              "next_round": 3,
+              "actioned_counts": {"write-chapter-524b2a84": 2, "write-chapter-b8ab98ab": 1}},
+ "producer": null}
 ```
 
-A skipped dependency is left out.
+For a reviewer: its folder, the number of its next round, and the actioned counts to write as `seen`. The agent makes
+the folder when it is missing, writes the round into a temporary folder in it, then renames that to
+`review-<next_round>`. For a producer, an
+entry per reviewer: the last round number, the path of its own file in it, and whether it is pending or at the limit.
+The agent sets `actioned: true` in a pending file that is not at the limit.
+
+The `dependency_statuses` read returns the live status of each dependency of a task, so a reviewer reads its producers.

@@ -6,7 +6,7 @@ from functools import partial
 from winslow.task import TaskStatus
 from winslow._base import _Base
 from winslow.logger import LOGGER
-from winslow.review import is_review_cycle
+from winslow.review import is_review_task
 
 from winslow.exceptions import (
     ConstraintRejection,
@@ -535,9 +535,9 @@ class BaseRunner(_Base):
         if ctx.force_run:
             self.logger.info(f"FORCE RUN: Skipping initial completion check for {task}")
         # STALE is not a passing status, so an untrusted success falls
-        # through to the completion check and re-probes. A review cycle task
+        # through to the completion check and re-probes. A review task
         # always checks again, because its review files can change.
-        elif (status := self.store[task]) in PASSING_STATUSES and not is_review_cycle(
+        elif (status := self.store[task]) in PASSING_STATUSES and not is_review_task(
             task
         ):
             self.logger.debug(f"{task} is already marked as {status}")

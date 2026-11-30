@@ -11,6 +11,7 @@ from functools import partial
 import psutil
 
 from winslow.conf import settings
+from winslow.review import review_files
 from winslow.cache import declared_entries
 from winslow.client.base import AppClient, SessionClient
 from winslow.exceptions import RequestError
@@ -225,6 +226,10 @@ class LocalSessionClient(SessionClient):
             for dep in sorted(task.dependent_tasks, key=lambda dep: dep._index)
             if store[dep] is not TaskStatus.SKIPPED
         )
+
+    def review_files(self, task_key):
+        self._require_live()
+        return review_files(self._resolve_task(task_key))
 
     def _resolve_task(self, task_key):
         try:

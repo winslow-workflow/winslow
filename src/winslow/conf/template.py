@@ -39,6 +39,7 @@ AUTH_TOKENS_FILE = ".winslow/tokens"
 STATE_DIR = ".winslow/{env}/state"
 CACHE_DIR = ".winslow/{env}/cache"
 LOG_DIR = ".winslow/{env}/logs"
+REVIEWS_DIR = ".winslow/{env}/reviews"
 
 # The client side: None is the XDG config path.
 CREDENTIALS_FILE = None

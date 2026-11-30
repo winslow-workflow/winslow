@@ -131,8 +131,8 @@ def _json_value(value, path, depth):
 
 
 class ReviewCycleError(WinslowError):
-    """A review file cannot be read as a review, or a review cycle method
-    refuses its call (see ReviewCycle). A raise in a hook ends the task in
+    """A review file cannot be read as a review, or a review method refuses its
+    call (see Producer and Reviewer). A raise in a hook ends the task in
     ERROR."""
 
 

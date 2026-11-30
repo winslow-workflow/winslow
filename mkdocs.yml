@@ -39,7 +39,7 @@ nav:
       - Filters: filters.md
       - Parameterization: parameterization.md
       - Constraints: constraints.md
-      - The review cycle: review-cycle.md
+      - Reviews: review-cycle.md
       - Caching: caching.md
       - Sessions and restore: sessions.md
       - Telemetry: telemetry.md

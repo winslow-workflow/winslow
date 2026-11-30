@@ -29,6 +29,7 @@ from winslow.model import (
     Descriptors,
     BatchOutcome,
     DependencyStatus,
+    ReviewFiles,
     HostStats,
     ManifestInfo,
     RecordDetail,
@@ -370,6 +371,14 @@ class SessionClient(Port):
         doc="Return a DependencyStatus per dependency of one task, in pipeline "
         "order: its key, its label and its live status. A skipped dependency "
         "is left out.",
+    )
+    review_files = Read(
+        requires=Permission.VIEW_TASK,
+        task_key=str,
+        result=ReviewFiles,
+        doc="Return the ReviewFiles of one task: for a reviewer, its folder, its "
+        "next round and the actioned counts; for a producer, its file with each "
+        "reviewer, with absolute paths.",
     )
     record_detail = Read(
         requires=Permission.VIEW_TASK,

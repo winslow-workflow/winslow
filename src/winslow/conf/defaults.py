@@ -39,6 +39,9 @@ HISTORY_PAGE_SIZE = 20
 STATE_DIR = ".winslow/{env}/state"
 CACHE_DIR = ".winslow/{env}/cache"
 LOG_DIR = ".winslow/{env}/logs"
+# The review files of the review cycles: one folder per workflow identity, so
+# the sessions of one workflow share them (see Reviewer).
+REVIEWS_DIR = ".winslow/{env}/reviews"
 
 LOG_FORMAT = "%(asctime)s - %(levelname)s - %(message)s"
 LOG_DATEFMT = "%Y-%m-%d %H:%M:%S UTC"

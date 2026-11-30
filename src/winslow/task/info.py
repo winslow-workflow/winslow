@@ -306,8 +306,7 @@ def _attribute_sections(task, root_dir=None, evaluate=False):
             tuple(
                 (n, safe_repr(v))
                 for n, v in sorted(vars(task).items())
-                # The project root is a host path, the same for every task.
-                if not n.startswith("_") and n not in ("workflow_config", "root_dir")
+                if not n.startswith("_") and n != "workflow_config"
             ),
         )
     )

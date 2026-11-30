@@ -7,7 +7,7 @@ from winslow.events import BatchCompletedEvent, BatchCreatedEvent
 from winslow.exceptions import TaskBlock
 from winslow.cache import batch_cache
 from winslow.model import BatchInfo
-from winslow.review import producers_of
+from winslow.review import Reviewer
 from winslow.util import new_uuid
 
 from .base import BaseRunner
@@ -15,11 +15,16 @@ from .execution import ExecutionAction, new_batch
 
 
 def with_producers(tasks):
-    """Return the tasks, then the producer of each reviewer among them. Each task
-    occurs once. A batch that names a producer takes nothing more."""
-    return list(
-        dict.fromkeys([*tasks, *(p for task in tasks for p in producers_of(task))])
-    )
+    """Return the tasks, then the producers that each reviewer among them
+    reviews. Each task occurs once. A batch that names a producer takes nothing
+    more."""
+    producers = [
+        producer
+        for task in tasks
+        if isinstance(task, Reviewer)
+        for producer in task.reviewed_tasks
+    ]
+    return list(dict.fromkeys([*tasks, *producers]))
 
 
 class HeadlessRunner(BaseRunner):
