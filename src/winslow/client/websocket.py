@@ -52,6 +52,12 @@ OPEN_TIMEOUT = 5.0
 REQUEST_TIMEOUT = 60.0
 RECONNECT_DELAY = 0.5
 RECONNECT_DELAY_MAX = 5.0
+# The size of the largest message that the client accepts. The websockets
+# default is 1 MiB. A history page holds HISTORY_PAGE_SIZE batches, and each
+# task outcome holds at most SIGNAL_CONTEXT_SIZE_BYTES of context. A page of
+# batches with many tasks that each carry a large context can still pass this
+# limit; a smaller page (see history) then keeps each answer below it.
+MAX_MESSAGE_BYTES = 16 * 1024 * 1024
 
 CONNECTION_DOWN = (
     "the connection to the serve process is down - the client reconnects "
@@ -268,7 +274,9 @@ class Wire:
         """Open one socket and complete the handshake: send hello, then read
         hello_ok."""
         token = self.credential.token()
-        websocket = websocket_connect(self.url, open_timeout=self.open_timeout)
+        websocket = websocket_connect(
+            self.url, open_timeout=self.open_timeout, max_size=MAX_MESSAGE_BYTES
+        )
         try:
             websocket.send(encode_frame(HelloFrame(token=token)))
             reply = decode_frame(json.loads(websocket.recv(timeout=self.open_timeout)))

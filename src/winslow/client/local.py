@@ -235,8 +235,24 @@ class LocalSessionClient(SessionClient):
     def record_detail(self, batch_uuid, task_key):
         return RecordDetail.from_record(self._record(batch_uuid, task_key))
 
-    def history(self):
-        return tuple(self._outcome(batch) for batch in self._workflow.runner.batches)
+    def history(self, limit=None, before=None):
+        # None arrives from an omitted wire field. The default lives here.
+        limit = settings.HISTORY_PAGE_SIZE if limit is None else limit
+        if isinstance(limit, bool) or not isinstance(limit, int) or limit < 1:
+            raise RequestError(
+                f"history takes an int limit of 1 or more, got {limit!r} - omit it for "
+                f"the default page of {settings.HISTORY_PAGE_SIZE} batches."
+            )
+        batches = self._workflow.runner.batches
+        if before is not None:
+            uuids = [batch.uuid for batch in batches]
+            if before not in uuids:
+                raise RequestError(
+                    f"batch {before!r} is not in the history of {self.session_id} "
+                    f"- pass the uuid of a row that history returned."
+                )
+            batches = batches[: uuids.index(before)]
+        return tuple(self._outcome(batch) for batch in batches[-limit:])
 
     def _outcome(self, batch):
         store = self._workflow.runner.record_store(batch.uuid)

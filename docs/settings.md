@@ -79,6 +79,8 @@ The values:
 | `LOG_JSON` | `False` | one JSON object per record on stdout (see [Logs](serve.md#logs)) |
 | `TASK_LOG_BUFFER_SIZE`, `EXECUTION_RECORD_LOG_BUFFER_SIZE` | `1000` | the lines kept per task and per record |
 | `CACHE_SNAPSHOT_SIZE_BYTES` | `32768` | the byte cap of one rendered cache read in history |
+| `SIGNAL_CONTEXT_SIZE_BYTES` | `32768` | the byte cap of the JSON form of one signal context |
+| `HISTORY_PAGE_SIZE` | `20` | the batches of one `history` answer when the client names no limit |
 | `AUTH_POLICY_FILE`, `AUTH_TOKENS_FILE` | `.winslow/policy.toml`, `.winslow/tokens` | the policy and the tokens |
 | `AUTH_TICKET_SECRET`, `SERVE_PUBLIC_URL` | `None` | the ticket secret and the audience of every ticket |
 | `SERVE_ORIGINS` | `()` | the browser origins the websocket endpoint accepts |

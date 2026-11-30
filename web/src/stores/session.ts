@@ -113,9 +113,23 @@ export function useSessionStore(sessionId: string) {
       }
     }
 
+    // Every batch, oldest first. The read goes page by page, so each answer
+    // stays small; the cards come from the snapshot, which holds every batch.
+    async function readFullHistory(): Promise<BatchOutcome[]> {
+      const pages: BatchOutcome[][] = []
+      let before: string | undefined
+      for (;;) {
+        const page = await reads.history(undefined, before)
+        if (page.length === 0) break
+        pages.unshift(page)
+        before = page[0]!.uuid
+      }
+      return pages.flat()
+    }
+
     async function refreshHistory() {
       try {
-        history.value = await reads.history()
+        history.value = await readFullHistory()
       } catch (error) {
         notices.report(error)
       }

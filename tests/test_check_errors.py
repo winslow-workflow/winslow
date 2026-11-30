@@ -12,6 +12,7 @@ from harness import (
     build_workflow,
     by_name,
     check_batch,
+    ready,
     run_all,
     run_batch,
 )
@@ -136,3 +137,26 @@ def test_calmed_check_lands_completed_with_error(e2e_repo, mode):
     workflow.store.assert_history_equals(
         tasks["Innocent"], COMPLETED_LADDER + [S.CHECKING_COMPLETION, S.COMPLETED]
     )
+
+
+def test_an_errored_check_gate_stops_the_check(e2e_repo, mode):
+    """A can_check that raises leaves the task in ERROR. The check does not run
+    after it, so a passing check cannot turn the task COMPLETED_WITH_ERROR."""
+    workflow = build_workflow(e2e_repo, "my-workflow", mode)
+    alpha = by_name(workflow)["Alpha"]
+    checks = []
+
+    def broken_gate():
+        raise RuntimeError("the gate cannot reach its store")
+
+    def counted_check():
+        checks.append(True)
+        return True
+
+    alpha.can_check = broken_gate
+    alpha.check = counted_check
+
+    check_batch(ready(workflow), [alpha])
+
+    assert workflow.store[alpha] is S.ERROR
+    assert checks == []

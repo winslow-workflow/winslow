@@ -28,6 +28,10 @@ versions may include breaking changes).
   producer, a run batch checks a review cycle task each time, and a review cycle task has no check TTL. A
   wrong declaration stops the workflow at startup. See the new "The review cycle" docs page.
 - The `dependency_statuses` read and MCP tool serve the live status of each dependency of a task.
+- The `history` read takes `limit` and `before`, and answers the latest `HISTORY_PAGE_SIZE` (20) batches by
+  default. `before` names a batch uuid, and the page ends just before that batch.
+- `SIGNAL_CONTEXT_SIZE_BYTES` (32 KiB) caps the JSON form of one signal context. A larger context is refused
+  at the call of the signal method.
 - A task gets the project root of its workflow as `root_dir`.
 - PyYAML is a dependency of Winslow.
 - A docs page for a coding agent that writes workflows, "Write workflows with an agent": the part of
@@ -35,11 +39,19 @@ versions may include breaking changes).
 
 ### Changed
 
+- A `history` call with no arguments answers one page, not every batch. The TUI and web history panes read
+  every page. The websocket client accepts a message of up to 16 MiB.
 - `Runner.set_status` takes an optional `message` and an optional `context`. A custom runner that overrides
   it must accept both arguments.
 - The block message of a task behind failing dependencies names each dependency and its status.
 - `Task.__init__` takes `root_dir`, and `Workflow` passes `root_dir` to its `graph_class`. A `Task` or a
   `Graph` subclass that overrides `__init__` must accept the argument.
+
+### Fixed
+
+- A `can_check` that raises leaves the task in `ERROR`, and the check does not run after it. Before, the
+  check ran after the crash: a passing check marked the task `COMPLETED_WITH_ERROR`, and in a run batch a
+  failing check marked it `FAILED` and the task ran with no confirmed answer from its gate.
 
 ## [0.8.2] — 2026-10-28
 

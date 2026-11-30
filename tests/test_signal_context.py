@@ -3,6 +3,7 @@ flow control methods of a task and the reject of a constraint take it, and
 the task outcome carries it as signal_context, so a client reads the data
 and does not parse the message."""
 
+import json
 import math
 from argparse import Namespace
 from enum import IntEnum, StrEnum
@@ -11,6 +12,7 @@ import pytest
 
 from winslow import Constraint, Task
 from winslow.client.local import LocalSessionClient
+from winslow.conf import settings
 from winslow.client.websocket import RemoteAppClient
 from winslow.exceptions import (
     ConstraintRejection,
@@ -193,10 +195,12 @@ def test_a_skip_with_a_context_skips_as_before(e2e_repo, mode):
 # --- the history keeps every context, whole --------------------------------------
 
 
-def test_the_history_keeps_the_context_of_every_batch_at_any_size(e2e_repo):
+def test_the_history_keeps_the_context_of_every_batch_up_to_the_cap(e2e_repo):
     workflow, session, registry = registered(e2e_repo, "my-actions")
     task = by_name(workflow)["NeedsApproval"]
-    large = {"rows": [{"id": i, "name": f"row-{i}"} for i in range(20_000)]}
+    # About 30 KiB as JSON, below the default cap of 32 KiB.
+    large = {"rows": [{"id": i, "name": f"row-{i}"} for i in range(950)]}
+    assert 28_000 < len(json.dumps(large)) < 32 * 1024
     contexts = iter([CONTEXT, large])
     task.check = lambda: task.require_action("why", context=next(contexts))
     client = LocalSessionClient(session)
@@ -398,6 +402,32 @@ def test_a_refused_context_errors_the_task_at_the_line_of_the_call(e2e_repo):
         LocalSessionClient(session).batch().uuid, task.identity_key
     )
     assert any("context['when']" in line and "not JSON data" in line for line in log)
+
+
+def test_a_context_over_the_cap_is_refused_at_the_call(monkeypatch):
+    monkeypatch.setattr(settings, "SIGNAL_CONTEXT_SIZE_BYTES", 100)
+    task = Plain(Namespace())
+    at_cap = {"text": "x" * (100 - len('{"text": ""}'))}
+
+    with pytest.raises(TaskBlock):
+        task.block("why", context=at_cap)
+    with pytest.raises(
+        MisconfigurationError,
+        match=r"is 101 bytes as JSON, and SIGNAL_CONTEXT_SIZE_BYTES allows 100",
+    ):
+        task.block("why", context={"text": at_cap["text"] + "x"})
+    with pytest.raises(MisconfigurationError, match="SIGNAL_CONTEXT_SIZE_BYTES"):
+        task.block_if(False, "why", context={"text": "y" * 200})
+    with pytest.raises(MisconfigurationError, match="SIGNAL_CONTEXT_SIZE_BYTES"):
+        Refuses(Namespace()).reject("why", context={"text": "y" * 200})
+
+
+def test_the_cap_counts_utf8_bytes(monkeypatch):
+    # Each é is two bytes in UTF-8: 9 bytes of JSON syntax and 10 of text.
+    monkeypatch.setattr(settings, "SIGNAL_CONTEXT_SIZE_BYTES", 18)
+
+    with pytest.raises(MisconfigurationError, match="is 19 bytes as JSON"):
+        TaskBlock("why", context={"t": "ééééé"})
 
 
 def test_every_task_signal_takes_a_context():

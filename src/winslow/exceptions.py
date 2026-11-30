@@ -1,3 +1,4 @@
+import json
 import math
 
 from winslow.util import safe_repr
@@ -53,7 +54,24 @@ def signal_context(context):
             f"The context of a task signal must be a dict, got "
             f"{type(context).__name__} - pass context={{'name': value}}."
         )
-    return _json_value(context, "context", _CONTEXT_DEPTH)
+    copy = json_data(context, "context")
+    from winslow.conf import settings
+
+    size = len(json.dumps(copy, ensure_ascii=False).encode("utf-8"))
+    if size > settings.SIGNAL_CONTEXT_SIZE_BYTES:
+        raise MisconfigurationError(
+            f"The context of a task signal is {size} bytes as JSON, and "
+            f"SIGNAL_CONTEXT_SIZE_BYTES allows {settings.SIGNAL_CONTEXT_SIZE_BYTES} - "
+            f"keep a summary in the context, for example a count and the first "
+            f"items, and write the full data to a file."
+        )
+    return copy
+
+
+def json_data(value, path):
+    """Return a JSON copy of the value, with the same checks as a signal
+    context and no size cap. path names the value in an error."""
+    return _json_value(value, path, _CONTEXT_DEPTH)
 
 
 def _json_text(text, path):

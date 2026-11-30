@@ -27,6 +27,13 @@ EXECUTION_RECORD_LOG_BUFFER_SIZE = 1000
 # it with snapshot_size_bytes (see BaseCache).
 CACHE_SNAPSHOT_SIZE_BYTES = 32 * 1024
 
+# The byte cap of the JSON form of one signal context (see TaskSignal). Each
+# outcome of each batch keeps its context, so the cap bounds the outcomes.
+SIGNAL_CONTEXT_SIZE_BYTES = 32 * 1024
+
+# The batches of one history page when the client names no limit.
+HISTORY_PAGE_SIZE = 20
+
 # The directories are relative to the CWD. {env} resolves to ENV, so each
 # environment keeps its own sessions, caches and logs (see winslow.conf.load).
 STATE_DIR = ".winslow/{env}/state"

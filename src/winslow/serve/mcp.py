@@ -284,13 +284,22 @@ class McpEndpoint:
         )
 
     @tool
-    async def history(self, session_id: str) -> list:
-        """The batches of the session with their per-task outcomes."""
-        return await self._read(SessionClient.history, session_id=session_id)
+    async def history(
+        self, session_id: str, limit: int | None = None, before: str | None = None
+    ) -> list:
+        """The latest batches of the session with their per-task outcomes,
+        oldest first: HISTORY_PAGE_SIZE (20) by default, or limit. To page
+        back, pass the uuid of the oldest row as before. For the outcome of the
+        batch you submitted, call batch with the batch_uuid of its ack instead."""
+        return await self._read(
+            SessionClient.history, limit, before, session_id=session_id
+        )
 
     @tool
     async def batch(self, session_id: str, batch_uuid: str | None = None) -> dict:
-        """Return the outcomes of one batch. Each task has its status and its
+        """Return the outcomes of one batch: the read for "how did my batch
+        go", with the batch_uuid of the ack of run_tasks or check_tasks. Each
+        task has its status and its
         signal_message, which is the text behind a BLOCKED, FAILED or
         ACTION_REQUIRED status. signal_context is the structured data of that
         message, or null. Without batch_uuid, the tool reads the latest batch

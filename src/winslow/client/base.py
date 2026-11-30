@@ -380,9 +380,14 @@ class SessionClient(Port):
     )
     history = Read(
         requires=Permission.VIEW_TASK,
+        limit=(int | None, None),
+        before=(str | None, None),
         result=BatchOutcome,
         many=True,
-        doc="Return a BatchOutcome per batch, with the per-task outcomes.",
+        doc="Return a BatchOutcome per batch, with the per-task outcomes: the "
+        "latest `limit` batches, oldest first. None reads HISTORY_PAGE_SIZE "
+        "batches. before names a batch uuid; the page then ends just before "
+        "that batch. An empty page means there is no older batch.",
     )
     batch = Read(
         requires=Permission.VIEW_TASK,
@@ -517,3 +522,14 @@ class SessionClient(Port):
 # "action" (see Connection.envelope_class, Connection.run_action).
 PORT_READS = {**AppClient.read_meta, **SessionClient.read_meta}
 PORT_ACTIONS = {**AppClient.action_meta, **SessionClient.action_meta}
+
+
+def full_history(client):
+    """Return every batch of the session, oldest first. The function reads the
+    history of the session client page by page, so each answer stays small (see
+    SessionClient.history)."""
+    pages, before = [], None
+    while page := client.history(before=before):
+        pages.append(page)
+        before = page[0].uuid
+    return tuple(row for page in reversed(pages) for row in page)

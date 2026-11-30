@@ -48,10 +48,12 @@ vi.mock('@/protocol/wire', async (importOriginal) => {
       for (const listener of this.listeners) listener(this)
     }
 
-    async request(kind: string, _fields: Record<string, unknown>, sessionId?: string) {
+    async request(kind: string, fields: Record<string, unknown>, sessionId?: string) {
       this.requests.push({ kind, sessionId })
-      if (kind in this.results) return this.results[kind]
-      throw new actual.RequestError(`no ${kind}`)
+      if (!(kind in this.results)) throw new actual.RequestError(`no ${kind}`)
+      // A function result answers from the fields of the request, as a paged read does.
+      const result = this.results[kind]
+      return typeof result === 'function' ? result(fields) : result
     }
 
     async action(sessionId: string | null, action: string, fields: Record<string, unknown>) {
@@ -231,6 +233,20 @@ describe('the lane reducer', () => {
     expect(wire().requests.filter((request) => request.kind === 'history')).toHaveLength(before + 2)
     // A healed snapshot keeps the log the lane already streamed.
     expect(store.sessionLog).toEqual(['init'])
+  })
+
+  it('reads every page of the history, oldest first', async () => {
+    const rows = ['h1', 'h2', 'h3', 'h4', 'h5'].map((uuid) => ({ uuid, tasks: {} }))
+    // Two rows per page: the latest rows before the named uuid, oldest first.
+    const page = ({ before }: { before?: string }) => {
+      const end = before === undefined ? rows.length : rows.findIndex((row) => row.uuid === before)
+      return rows.slice(Math.max(0, end - 2), end)
+    }
+    const store = await openStore()
+    wire().results.history = page
+    await store.refreshHistory()
+    expect(store.history.map((row) => row.uuid)).toEqual(['h1', 'h2', 'h3', 'h4', 'h5'])
+    expect(store.historyByUuid.get('h1')).toBeDefined()
   })
 
   it('ends the session when the subscribe is refused', async () => {

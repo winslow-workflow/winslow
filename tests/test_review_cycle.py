@@ -14,6 +14,7 @@ import yaml
 from winslow import ReviewCycle, ReviewRole, Task
 from winslow.client.local import LocalSessionClient
 from winslow.client.websocket import RemoteAppClient
+from winslow.conf import settings
 from winslow.constants import Mode
 from winslow.exceptions import MisconfigurationError, RequestError, ReviewCycleError
 from winslow.model import DependencyStatus
@@ -299,6 +300,24 @@ def test_the_project_root_stays_out_of_the_attributes_view(project):
         rows for title, _, rows in info.attributes if title == "Instance Attributes"
     ]
     assert "root_dir" not in {name for name, _ in instance}
+
+
+def test_failures_over_the_context_cap_error_both_tasks_at_the_gate(
+    project, monkeypatch
+):
+    monkeypatch.setattr(settings, "SIGNAL_CONTEXT_SIZE_BYTES", 200)
+    cycle = Cycle(project)
+    cycle.work("claims.txt")
+    cycle.review("claims", 1, [{"claim": str(n), "says": "x" * 40} for n in range(10)])
+
+    outcomes = cycle.submit("check", "write-claims", "review-claims")
+
+    assert {label: o.status for label, o in outcomes.items()} == {
+        "write-claims": "ERROR",
+        "review-claims": "ERROR",
+    }
+    # The reader still reads the file; the cap applies to the signal context.
+    assert len(cycle["write-claims"].get_failures()) == 10
 
 
 def test_a_date_in_a_review_stays_text(project):

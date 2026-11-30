@@ -27,7 +27,7 @@ import yaml
 from winslow.exceptions import (
     MisconfigurationError,
     ReviewCycleError,
-    signal_context,
+    json_data,
 )
 
 
@@ -134,7 +134,7 @@ def _json_failures(path, failures):
     context of a task signal, so the file holds JSON data only (see
     signal_context)."""
     try:
-        return signal_context({"failures": failures})["failures"]
+        return json_data(failures, "failures")
     except MisconfigurationError as exc:
         raise ReviewCycleError(
             f"The review file {path} holds a failure that is not JSON data: {exc} "

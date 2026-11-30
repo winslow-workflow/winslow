@@ -77,8 +77,8 @@ export class SessionReads {
     return this.read('record_detail', { batch_uuid: batchUuid, task_key: taskKey }) as Promise<RecordDetail>
   }
 
-  history(): Promise<BatchOutcome[]> {
-    return this.read('history') as Promise<BatchOutcome[]>
+  history(limit?: number, before?: string): Promise<BatchOutcome[]> {
+    return this.read('history', { limit, before }) as Promise<BatchOutcome[]>
   }
 
   logTail(batchUuid: string, taskKey: string, limit: number | null = null): Promise<string[]> {

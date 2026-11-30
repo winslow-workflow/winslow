@@ -371,6 +371,11 @@ class BaseRunner(_Base):
                 self.set_status(task, TaskStatus.BLOCKED, batch_uuid, **_reason(e))
                 return
 
+        # A gate that errored must stay ERROR. A check after it could pass and
+        # show the task as completed, although the gate did not answer.
+        if self.store[task] is TaskStatus.ERROR:
+            return
+
         with self.task_scope(task, batch_uuid, phase):
             try:
                 result = task._evaluate_check()

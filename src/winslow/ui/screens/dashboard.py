@@ -15,6 +15,7 @@ from winslow.ui.modals import WorkflowConfirmation, ErrorDetail, ForceEndModal
 from winslow.ui.reads import READ_FAILURES, port_read
 from winslow.ui.validation import WorkflowFormValidator, FormValues
 from winslow.access.permissions import Permission
+from winslow.client.base import full_history
 
 SESSION_ADOPTION_INTERVAL = 2
 
@@ -181,7 +182,7 @@ class DashboardScreen(SlottedScreen):
         if snapshot is None:
             return
         roster = await asyncio.to_thread(port_read, self, client.roster)
-        history = await asyncio.to_thread(port_read, self, client.history)
+        history = await asyncio.to_thread(port_read, self, full_history, client)
         self.app.push_screen(ForceEndModal(client, snapshot, roster, history))
 
     @on(Button.Pressed, ".workflow-end")

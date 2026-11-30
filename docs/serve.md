@@ -150,11 +150,13 @@ An agent gets the same reads and actions as a terminal, over MCP. On the host:
         project config. The MCP Servers view of the Extensions panel shows `winslow` as running.
 
 4. Ask. "Which sessions are live?" calls `list_sessions`. "Start etl" calls `descriptors` for the options,
-   then `start_session`. "What failed in last night's run?" calls `history` for the batches with the outcome
-   of each task, then `task_detail` for the traceback. "What is waiting on me?" calls `history` and reads
-   the `signal_message` of each `ACTION_REQUIRED` outcome in the latest batch of the task: the text the
-   task gave to `require_action`. A `BLOCKED` or `FAILED` outcome carries the text of `block` or `fail`
-   the same way. "Run it again" calls `run_tasks` with the key of the task and `{"force_run": true}`.
+   then `start_session`. "What failed in last night's run?" calls `history` for the latest batches with the
+   outcome of each task, then `task_detail` for the traceback. `history` answers `HISTORY_PAGE_SIZE`
+   batches (20 by default), or `limit`; to page back, it passes the uuid of the oldest row as `before`.
+   "What is waiting on me?" calls `history` and reads the `signal_message` of each `ACTION_REQUIRED`
+   outcome in the latest batch of the task: the text the task gave to `require_action`. A `BLOCKED` or
+   `FAILED` outcome carries the text of `block` or `fail` the same way. "Run it again" calls `run_tasks`
+   with the key of the task and `{"force_run": true}`.
    Every action answers an ack, accepted with the batch uuid or refused with the reason, and the
    connected terminals show the batch the agent started. "How did that batch go?" calls `batch` with the
    batch uuid of the ack for the outcomes of that one batch.

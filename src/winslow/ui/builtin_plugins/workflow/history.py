@@ -19,6 +19,7 @@ from textual.widgets import (
 )
 from textual.containers import Horizontal, Vertical, VerticalScroll
 
+from winslow.client.base import full_history
 from winslow.task.status import PROBLEMATIC_STATUSES, PASSING_STATUSES, TaskStatus
 from winslow.ui.css import package_css
 from winslow.ui.plugin import UIPlugin, RenderContext, Slots
@@ -413,7 +414,7 @@ class HistoryPane(QuerySearchMixin, Widget):
                     # checkbox column of the task bar has the same two rows.
                     yield Checkbox("placeholder", classes="placeholder", disabled=True)
         with VerticalScroll(id="cards-section"):
-            rows = port_read(self, self.client.history)
+            rows = port_read(self, full_history, self.client)
             for row in reversed(rows or ()):
                 yield BatchCard(BatchView.from_history_row(row), self._infos_by_key)
 
@@ -484,10 +485,7 @@ class HistoryPane(QuerySearchMixin, Widget):
         )
 
     async def _refresh_outcomes(self, batch_uuid):
-        rows = await asyncio.to_thread(port_read, self, self.client.history)
-        if rows is None:
-            return
-        row = next((r for r in rows if r.uuid == batch_uuid), None)
+        row = await asyncio.to_thread(port_read, self, self.client.batch, batch_uuid)
         if row is None:
             return
         for key, outcome in row.tasks.items():
