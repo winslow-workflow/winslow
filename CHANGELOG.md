@@ -6,6 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and Winslow follows [Semantic Versioning](https://semver.org/) (pre-1.0: minor
 versions may include breaking changes).
 
+## [Unreleased]
+
+### Added
+
+- A constraint rejects with a reason: `self.reject(msg)` and `self.reject_if(condition, msg)` on `Constraint`
+  and `ClassConstraint`. Both raise `ConstraintRejection`, and Winslow converts it into the task signal of
+  the list that holds the constraint, with the same text: skip for eligibility and initialization, block
+  for runnability and checkability, fail for success. One constraint therefore serves a gate of one task
+  and the success list of another.
+- A task outcome carries `signal_message`: the text behind a `BLOCKED`, `FAILED` or `ACTION_REQUIRED` status,
+  from `block`, `fail`, `require_action` or a rejected constraint. The `history` read serves it over the
+  local client, the websocket and MCP.
+- The `batch` read and MCP tool serve the outcomes of one batch, the latest batch by default.
+
+### Changed
+
+- `Runner.set_status` takes an optional `message`. A custom runner that overrides it must accept the
+  argument.
+- The block message of a task behind failing dependencies names each dependency and its status.
+
 ## [0.8.2] — 2026-10-28
 
 ### Fixed

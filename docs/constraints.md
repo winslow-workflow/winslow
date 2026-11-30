@@ -46,6 +46,33 @@ The constraints and the method both run. The constraints run first, so a cheap d
 evaluation before the custom logic. The result is true only when every constraint passes and the method
 returns true. A single constraint needs no list: `checkability_constraints = StoreOnline` is legal.
 
+## Reject with a reason
+
+A constraint states why it stops a task with `self.reject(msg)`, or with `self.reject_if(condition, msg)`.
+The condition is a value or a callable:
+
+```python
+class StoreOnline(Constraint):
+    def apply(self, task):
+        self.reject_if(self.workflow_config.offline, "the store is offline")
+        return True
+```
+
+The constraint gives the reason, and the list that holds it selects the
+[task signal](tasks.md#control-the-outcome), with that reason as its message:
+
+| The list | The task signal |
+| --- | --- |
+| `eligibility_constraints` | `skip` |
+| `runnability_constraints` | `block` |
+| `checkability_constraints` | `block` |
+| `success_constraints` | `fail` |
+| `initialization_constraints` | `skip` |
+
+`StoreOnline` in `runnability_constraints` blocks its task, and the same class in `success_constraints`
+fails its task. The message of a block or a fail is the `signal_message` of the task outcome, which the
+`history` and `batch` reads of a [served session](serve.md) carry. The message of a skip is a line in the log.
+
 ## Limit where a constraint can go
 
 The `valid_types` attribute declares the lists that can hold the constraint. Declare one type, or a
@@ -103,7 +130,7 @@ class EnvAllowed(ClassConstraint):
 ```
 
 A dropped class produces no instance, and the UI does not show it. The log records each drop with a
-"Skipping initialization" line. A constraint that raises `TaskSkip` adds its message to the line (see
+"Skipping initialization" line. A constraint that calls `reject` adds its message to the line (see
 [Drop an instance before creation](parameterization.md#drop-an-instance-before-creation)).
 
 ## Select the constraints at runtime
@@ -125,8 +152,8 @@ receives the workflow config as its argument.
 ## A complete example
 
 The `backup` workflow demonstrates every type of constraint. The snapshot defines success with a constraint
-alone, the upload declares two runnability rules, one unrestricted rule serves two lists, and the two
-production tasks show the difference between a skip and a drop.
+alone, the upload declares two runnability rules, one unrestricted rule serves two lists and rejects with a
+reason, and the two production tasks show the difference between a skip and a drop.
 
 ```python title="examples/backup/workflow.py"
 --8<-- "examples/backup/workflow.py"

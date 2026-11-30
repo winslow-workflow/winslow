@@ -9,8 +9,10 @@ from winslow.task import Task
 
 from winslow._parameterization import _get_parameterization_context
 from winslow.exceptions import (
+    ConstraintRejection,
     MisconfigurationError,
     TaskSkip,
+    rejection_direction,
     CyclicalDependencyError,
 )
 
@@ -225,6 +227,12 @@ class Graph(_Base):
         except TaskSkip as e:
             result = False
             reason = f" Reason: {e}." if str(e) else ""
+        except ConstraintRejection as e:
+            raise MisconfigurationError(
+                f"{task_kls.__name__}.should_be_initialized raised a constraint "
+                f"rejection ({e}) - "
+                f"{rejection_direction('initialization_constraints')}"
+            ) from e
 
         if not result:
             suffix = f" Parameters: {parameters}." if parameters is not None else ""

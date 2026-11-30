@@ -8,6 +8,7 @@ from winslow._base import _Base
 from winslow.logger import LOGGER
 
 from winslow.exceptions import (
+    ConstraintRejection,
     TaskBlock,
     TaskFailure,
     TaskActionRequired,
@@ -31,6 +32,7 @@ from winslow.task.context import (
 from winslow.events import Origin
 from winslow.util import execute_in_threads
 from winslow.cache import reset_phase_cache
+from winslow.exceptions import rejection_direction
 from winslow.telemetry import emit_task_error
 
 from .execution import (
@@ -194,6 +196,8 @@ class BaseRunner(_Base):
                 # ERROR, as for any defect, but the message tells the author what
                 # to correct.
                 msg = f"{type(e).__name__} is not a legal signal during {phase}"
+                if isinstance(e, ConstraintRejection):
+                    msg = f"{msg} - {rejection_direction('a constraint list')}"
                 task.logger.error(msg, exc_info=True)
                 self.set_status(task, TaskStatus.ERROR, batch_uuid)
                 self.logger.error(f"{task}: {msg} - marked errored")

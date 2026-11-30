@@ -53,10 +53,12 @@ class NotInMaintenance(Constraint):
 
 class StoreOnline(Constraint):
     """A rule for two lists. It declares no valid_types, so it can block the
-    upload run and postpone the verify check."""
+    upload run and postpone the verify check. It rejects with a reason, and
+    the list that holds it selects the task signal."""
 
     def apply(self, task):
-        return not self.workflow_config.offline
+        self.reject_if(self.workflow_config.offline, "the store is offline")
+        return True
 
 
 class ProdOnly(Constraint):

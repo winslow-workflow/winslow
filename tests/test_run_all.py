@@ -68,6 +68,7 @@ def test_preseeded_target_completes_without_running(workflow):
         "my-check-errors",
         "my-actions",
         "my-constraints",
+        "my-rejections",
     ],
 )
 def test_tandem_history_equivalence(e2e_repo, name):

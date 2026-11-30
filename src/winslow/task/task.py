@@ -1,6 +1,7 @@
 import collections
 import logging
 import weakref
+from contextlib import contextmanager
 from functools import cached_property
 
 from winslow.exceptions import MisconfigurationError
@@ -34,6 +35,28 @@ _INSTANCE_CONSTRAINTS = {
     ConstraintType.CHECKABILITY: "checkability_constraints",
     ConstraintType.SUCCESS: "success_constraints",
 }
+
+# This dict maps each list to the task signal that a ConstraintRejection
+# becomes. The constraint gives the reason and the list selects the status.
+_REJECTION_SIGNALS = {
+    ConstraintType.INITIALIZATION: exceptions.TaskSkip,
+    ConstraintType.ELIGIBILITY: exceptions.TaskSkip,
+    ConstraintType.RUNNABILITY: exceptions.TaskBlock,
+    ConstraintType.CHECKABILITY: exceptions.TaskBlock,
+    ConstraintType.SUCCESS: exceptions.TaskFailure,
+}
+
+
+@contextmanager
+def _rejection_as_signal(ctype):
+    """Convert a ConstraintRejection from the body into the task signal of the
+    list, with the same text. The handlers of that signal then set the status
+    and its message."""
+    try:
+        yield
+    except exceptions.ConstraintRejection as e:
+        raise _REJECTION_SIGNALS[ctype](str(e)) from e
+
 
 # Class-level gates. The graph evaluates them at init, before an instance exists.
 # These constraints take (task_class, parameters). The ctype -> attribute dict
@@ -333,9 +356,12 @@ class Task(_ParameterizationBase):
         # supplies them. They go through the same validate and resolve flow, and
         # they run with the override.
         for c in to_tuple(cls.get_initialization_constraints(workflow_config) or ()):
-            if not cls._prepare_constraint(
+            constraint = cls._prepare_constraint(
                 c, ConstraintType.INITIALIZATION, workflow_config
-            )(cls, parameters):
+            )
+            with _rejection_as_signal(ConstraintType.INITIALIZATION):
+                passed = constraint(cls, parameters)
+            if not passed:
                 return False
         return cls.should_be_initialized(workflow_config, parameters=parameters)
 
@@ -409,7 +435,12 @@ class Task(_ParameterizationBase):
         return c(workflow_config)
 
     def _check_constraints(self, ctype):
-        return all(c(self) for c in self._constraint_instances[ctype])
+        # The first read resolves the constraints of every list. It stays
+        # outside the block, so only a call of a constraint of this list is
+        # converted.
+        constraints = self._constraint_instances[ctype]
+        with _rejection_as_signal(ctype):
+            return all(c(self) for c in constraints)
 
     def _evaluate_is_eligible(self):
         return (
@@ -431,6 +462,11 @@ class Task(_ParameterizationBase):
         except exceptions.TaskSkip as e:
             logger.info(e)
             result = False
+        except exceptions.ConstraintRejection as e:
+            raise exceptions.EligibilityError(
+                f"is_eligible of {self} raised a constraint rejection ({e}) - "
+                f"{exceptions.rejection_direction('eligibility_constraints')}"
+            ) from e
         except Exception as e:
             # A crash is not an answer. A False here drops the task silently, and
             # its dependents run without it (see Graph).
@@ -458,7 +494,7 @@ class Task(_ParameterizationBase):
                 f"{type(self).__name__} must define success: override check() "
                 f"or provide success_constraints."
             )
-        result = all(c(self) for c in constraints)
+        result = self._check_constraints(ConstraintType.SUCCESS)
         if self._check_overridden:
             result = result and self.check()
         return result

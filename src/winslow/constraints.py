@@ -24,6 +24,19 @@ instance exists, so its constraints are called with
           def apply(self, task_class, parameters=None):
               return self.env in task_class.allowed_envs
 
+A constraint can also reject its task with a reason: ``self.reject(msg)`` or
+``self.reject_if(condition, msg)``. Both raise ConstraintRejection. The
+constraint does not select the status. The task converts the rejection into the
+task signal of the list that holds the constraint. That signal is skip for
+initialization and eligibility, block for runnability and checkability, and
+fail for success. One constraint can thus serve the success list of one task
+and a gate of another::
+
+      class StockCounted(Constraint):
+          def apply(self, task):
+              self.reject_if(not task.stock_counted, "the stock is not counted")
+              return True
+
 A constraint can declare ``valid_types`` to limit the lists that can hold it. A
 single type or a collection of types is legal. An empty collection, which is the
 default, sets no limit. A constraint in a list that it is not valid for is
@@ -34,7 +47,7 @@ class for the lifecycle of the hook is also rejected.
 from enum import Enum, auto
 
 from winslow.conf import settings
-from winslow.exceptions import MisconfigurationError
+from winslow.exceptions import ConstraintRejection, MisconfigurationError
 from winslow.util import to_tuple
 
 
@@ -89,6 +102,17 @@ class _ConstraintBase(metaclass=_ConstraintMeta):
     @property
     def env(self):
         return settings.ENV
+
+    def reject(self, msg):
+        """Reject the task, or the task class, with a reason. The list that
+        holds the constraint selects the task signal and the status."""
+        raise ConstraintRejection(msg)
+
+    def reject_if(self, condition, msg):
+        """Call reject when the condition is true. The condition is a value or
+        a callable, as in Task.block_if."""
+        if condition() if callable(condition) else condition:
+            self.reject(msg)
 
 
 class Constraint(_ConstraintBase):

@@ -143,6 +143,26 @@ class TaskFailure(TaskSignal):
     """
 
 
+class ConstraintRejection(TaskSignal):
+    """
+    A constraint raises this from apply to reject its task with a reason. The
+    task converts it into the task signal of the list that holds the
+    constraint, with the same text.
+
+    Shortcut: constraint.reject and constraint.reject_if.
+    """
+
+
+def rejection_direction(where):
+    """The direction for a ConstraintRejection that no constraint list converted:
+    a hook called the apply of a constraint itself."""
+    return (
+        f"a constraint rejection is converted only for a constraint declared in "
+        f"{where} - declare the constraint there, or raise the task signal of the "
+        f"hook."
+    )
+
+
 class TaskActionRequired(TaskSignal):
     """
     Raise this from check to pause the task and to request a manual action. The
