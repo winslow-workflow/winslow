@@ -345,6 +345,16 @@ class BatchInfo:
 
 
 @dataclass(frozen=True)
+class DependencyStatus:
+    """The live status of one dependency of a task (see
+    SessionClient.dependency_statuses)."""
+
+    key: str
+    label: str
+    status: str
+
+
+@dataclass(frozen=True)
 class TaskOutcome:
     """The outcome of one task in one batch: the status of the record store
     plus the record fields a history row shows."""

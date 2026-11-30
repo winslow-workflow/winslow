@@ -1561,6 +1561,7 @@ dependencies = [
     { name = "blinker" },
     { name = "networkx" },
     { name = "python-decouple" },
+    { name = "pyyaml" },
     { name = "tomli-w" },
 ]
 
@@ -1638,6 +1639,7 @@ requires-dist = [
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'mcp'", specifier = ">=2.8" },
     { name = "pyjwt", extras = ["crypto"], marker = "extra == 'serve'", specifier = ">=2.8" },
     { name = "python-decouple", specifier = ">=3.8" },
+    { name = "pyyaml", specifier = ">=6.0" },
     { name = "rich", marker = "extra == 'connect'", specifier = ">=13.0.0" },
     { name = "rich", marker = "extra == 'tui'", specifier = ">=13.0.0" },
     { name = "sentry-sdk", marker = "extra == 'sentry'", specifier = ">=2.0" },

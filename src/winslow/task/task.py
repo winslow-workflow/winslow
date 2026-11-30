@@ -158,11 +158,14 @@ class Task(_ParameterizationBase):
                 f"constraint (valid_types=[{valid_names}])."
             )
 
-    def __init__(self, workflow_config, parameters=None):
+    def __init__(self, workflow_config, parameters=None, root_dir=None):
 
         super().__init__(parameters=parameters)
 
         self.workflow_config = workflow_config
+        # The project root of the workflow, or None. A task reads a project
+        # file relative to it (see ReviewCycle.review_folder).
+        self.root_dir = root_dir
 
         if self.is_premier and self.is_terminal:
             raise MisconfigurationError(

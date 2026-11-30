@@ -21,12 +21,14 @@ from winslow.logger import (
 )
 from winslow.access.permissions import LOCAL
 from winslow.state import belongs_to_env
+from winslow.task.status import TaskStatus
 from winslow.model import (
     CachesPayload,
     CacheUpdatedEvent,
     CacheValueView,
     Descriptors,
     BatchOutcome,
+    DependencyStatus,
     EnvInfo,
     HostStats,
     ManifestInfo,
@@ -210,6 +212,18 @@ class LocalSessionClient(SessionClient):
         task = self._resolve_task(task_key)
         return self._workflow.task_info(
             task, full=True, evaluate=True, root_dir=self._workflow.root_dir
+        )
+
+    def dependency_statuses(self, task_key):
+        self._require_live()
+        task = self._resolve_task(task_key)
+        store = self._workflow.store
+        return tuple(
+            DependencyStatus(
+                key=dep.identity_key, label=str(dep), status=store[dep].name
+            )
+            for dep in sorted(task.dependent_tasks, key=lambda dep: dep._index)
+            if store[dep] is not TaskStatus.SKIPPED
         )
 
     def _resolve_task(self, task_key):

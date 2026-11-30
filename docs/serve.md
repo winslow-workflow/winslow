@@ -579,13 +579,15 @@ The metadata lists the `scopes` of that backend, so the agent asks the issuer fo
 |---|---|
 | discover | `list_sessions`, `descriptors`, `manifests`, `host_stats` |
 | sessions | `start_session`, `restore_session`, `end_session` |
-| read | `snapshot`, `roster`, `task_detail`, `history`, `batch`, `record_detail` |
+| read | `snapshot`, `roster`, `task_detail`, `dependency_statuses`, `history`, `batch`, `record_detail` |
 | act | `run_tasks`, `check_tasks`, `stop_batch`, `load_cache_entries`, `clear_cache_entries` |
 
 `descriptors` lists the workflows the engine can start with their options. Its rows fill the
 `values` of `start_session`. `host_stats` reports the memory, the cpu load, the hostname and the user
 of the machine the sessions run on. `run_tasks` and `check_tasks` take task identity keys from
 `snapshot` or `roster`, plus the batch flags as `options`, for example `{"force_run": true}`.
+`dependency_statuses` takes the key of one task and returns the key, the label and the live status of each
+of its dependencies, so a reviewer reads its producer (see [The review cycle](review-cycle.md)).
 
 An MCP client on a non-loopback bind sends the token as a bearer:
 

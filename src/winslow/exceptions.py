@@ -112,6 +112,12 @@ def _json_value(value, path, depth):
     )
 
 
+class ReviewCycleError(WinslowError):
+    """A review file cannot be read as a review, or a review cycle method
+    refuses its call (see ReviewCycle). A raise in a hook ends the task in
+    ERROR."""
+
+
 class InitializationError(WinslowError):
     """A workflow did not start. Its should_be_initialized gate refused, or an
     initialization invariant is broken. This is a sibling of

@@ -276,6 +276,14 @@ class McpEndpoint:
         )
 
     @tool
+    async def dependency_statuses(self, session_id: str, task_key: str) -> list:
+        """The live status of each dependency of one task, in pipeline order:
+        key, label and status. A skipped dependency is left out."""
+        return await self._read(
+            SessionClient.dependency_statuses, task_key, session_id=session_id
+        )
+
+    @tool
     async def history(self, session_id: str) -> list:
         """The batches of the session with their per-task outcomes."""
         return await self._read(SessionClient.history, session_id=session_id)

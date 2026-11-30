@@ -20,6 +20,7 @@ from winslow.task.status import PASSING_STATUSES, UNSUCCESSFUL_STATUSES
 from winslow.constants import Mode
 from winslow.runner.store import TaskStore, log_task_status
 from winslow.graph import Graph
+from winslow.review import is_review_cycle
 from winslow.runner import HeadlessRunner, InteractiveRunner
 from winslow.session import Session, SessionStatus
 from winslow.bus import SessionBus
@@ -100,6 +101,7 @@ class Workflow(_ConfigBase):
             orchestrator_config=orchestrator_config,
             workflow_config=self.workflow_config,
             logger=logger,
+            root_dir=root_dir,
         )
         self.filter_registry = self.filter_registry_class(
             orchestrator_config=orchestrator_config,
@@ -351,7 +353,11 @@ class Workflow(_ConfigBase):
 
     def effective_check_ttl(self, task):
         """The check TTL of the task: its own declaration when set, else the
-        workflow default (see check_ttl)."""
+        workflow default (see check_ttl). A review cycle task has no TTL. A
+        snapshot keeps neither BLOCKED nor ACTION_REQUIRED, so a restored
+        producer must check its review files again."""
+        if is_review_cycle(task):
+            return None
         return task.check_ttl if task.check_ttl is not None else self.check_ttl
 
     def task_info(self, task, **kwargs):

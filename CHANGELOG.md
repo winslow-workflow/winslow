@@ -23,6 +23,13 @@ versions may include breaking changes).
   `fail`, `require_action`, the `_if` forms, and `reject` / `reject_if` of a constraint. The task outcome
   carries it as `signal_context` in each `batch` and `history` answer, so a client reads the data and does
   not parse the message. The context is checked and copied on every call of the method.
+- The review cycle: the `ReviewCycle` mixin and `ReviewRole` for a producer task and a reviewer task that
+  read review files (`review-<n>.yaml`) in their own checks. A batch that names a reviewer also takes its
+  producer, a run batch checks a review cycle task each time, and a review cycle task has no check TTL. A
+  wrong declaration stops the workflow at startup. See the new "The review cycle" docs page.
+- The `dependency_statuses` read and MCP tool serve the live status of each dependency of a task.
+- A task gets the project root of its workflow as `root_dir`.
+- PyYAML is a dependency of Winslow.
 - A docs page for a coding agent that writes workflows, "Write workflows with an agent": the part of
   Winslow for each need, the question each gate answers, and the rules of a task.
 
@@ -31,6 +38,8 @@ versions may include breaking changes).
 - `Runner.set_status` takes an optional `message` and an optional `context`. A custom runner that overrides
   it must accept both arguments.
 - The block message of a task behind failing dependencies names each dependency and its status.
+- `Task.__init__` takes `root_dir`, and `Workflow` passes `root_dir` to its `graph_class`. A `Task` or a
+  `Graph` subclass that overrides `__init__` must accept the argument.
 
 ## [0.8.2] — 2026-10-28
 

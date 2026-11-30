@@ -7,10 +7,19 @@ from winslow.events import BatchCompletedEvent, BatchCreatedEvent
 from winslow.exceptions import TaskBlock
 from winslow.cache import batch_cache
 from winslow.model import BatchInfo
+from winslow.review import producers_of
 from winslow.util import new_uuid
 
 from .base import BaseRunner
 from .execution import ExecutionAction, new_batch
+
+
+def with_producers(tasks):
+    """Return the tasks, then the producer of each reviewer among them. Each task
+    occurs once. A batch that names a producer takes nothing more."""
+    return list(
+        dict.fromkeys([*tasks, *(p for task in tasks for p in producers_of(task))])
+    )
 
 
 class HeadlessRunner(BaseRunner):
@@ -21,7 +30,10 @@ class HeadlessRunner(BaseRunner):
         is registered holds the store open until it drains. Returns (None, [])
         when no task is eligible, and creates no batch."""
         with self.workflow.session.batch_admission():
-            tasks = [t for t in tasks if not self._refuse_ineligible(t)]
+            # The ineligible tasks leave before the producers join, so a skipped
+            # reviewer brings no producer into the batch.
+            eligible = lambda ts: [t for t in ts if not self._refuse_ineligible(t)]
+            tasks = eligible(with_producers(eligible(tasks)))
             if not tasks:
                 return None, []
             uuid = new_uuid()
@@ -78,6 +90,13 @@ class HeadlessRunner(BaseRunner):
         batch, tasks = self._open_batch(action, tasks, options)
         if batch is None:
             return None
+        if len(tasks) > 1:
+            # A single-task body handles only its first task. A batch that took
+            # the producers of its reviewer has more, so it runs the bulk body.
+            body = {
+                ExecutionAction.CHECK: self._check_body,
+                ExecutionAction.RUN: self._run_body,
+            }[action]
         # The worker runs under a copy of the submitter's context, so the whole
         # batch carries the user of the request (see winslow.task.context).
         worker = threading.Thread(

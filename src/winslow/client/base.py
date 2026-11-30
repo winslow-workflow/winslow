@@ -28,6 +28,7 @@ from winslow.model import (
     CacheValueView,
     Descriptors,
     BatchOutcome,
+    DependencyStatus,
     HostStats,
     ManifestInfo,
     RecordDetail,
@@ -360,6 +361,15 @@ class SessionClient(Port):
         result=TaskInfo,
         doc="Return the full TaskInfo of one task, evaluated and with the "
         "trust fields filled (see Workflow.task_info).",
+    )
+    dependency_statuses = Read(
+        requires=Permission.VIEW_TASK,
+        task_key=str,
+        result=DependencyStatus,
+        many=True,
+        doc="Return a DependencyStatus per dependency of one task, in pipeline "
+        "order: its key, its label and its live status. A skipped dependency "
+        "is left out.",
     )
     record_detail = Read(
         requires=Permission.VIEW_TASK,

@@ -6,6 +6,7 @@ from winslow._base import _Base
 from winslow.logger import LOGGER
 from winslow.cache import CacheContainerRef, get_global_cache, get_workflow_cache
 from winslow.task import Task
+from winslow.review import check_review_cycles
 
 from winslow._parameterization import _get_parameterization_context
 from winslow.exceptions import (
@@ -31,10 +32,14 @@ class Graph(_Base):
     workflow_cache = CacheContainerRef("_workflow_cache_container", get_workflow_cache)
     global_cache = CacheContainerRef("_global_cache_container", get_global_cache)
 
-    def __init__(self, orchestrator_config, workflow_config, logger=LOGGER):
+    def __init__(
+        self, orchestrator_config, workflow_config, logger=LOGGER, root_dir=None
+    ):
         super().__init__(orchestrator_config)
 
         self.workflow_config = workflow_config
+        # The project root of the workflow. Each task gets it at creation.
+        self.root_dir = root_dir
         # The workflow hands its session logger in, so the initialization
         # messages reach the log pane of the session.
         self.logger = logger
@@ -174,6 +179,8 @@ class Graph(_Base):
         for task in tasks:
             self._assign_task_dependencies(task, registry, tasks_by_class)
 
+        check_review_cycles(tasks)
+
         nx_graph = self._get_nx_graph(tasks)
         self._check_cyclical_dependencies(nx_graph)
         self._assign_task_priorities(nx_graph)
@@ -241,4 +248,8 @@ class Graph(_Base):
 
     def initialize_task(self, task_kls, parameters=None):
         """Override this to control how a task is initialized."""
-        return task_kls(workflow_config=self.workflow_config, parameters=parameters)
+        return task_kls(
+            workflow_config=self.workflow_config,
+            parameters=parameters,
+            root_dir=self.root_dir,
+        )

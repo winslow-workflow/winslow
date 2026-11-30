@@ -24,6 +24,12 @@ or an agent uses to read and drive sessions, in process or over the wire (see
 
 ::: winslow.ConstraintType
 
+## The review cycle
+
+::: winslow.ReviewCycle
+
+::: winslow.ReviewRole
+
 ## Descriptors
 
 ::: winslow.Parameter
