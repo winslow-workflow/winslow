@@ -3,7 +3,7 @@ from winslow.exceptions import PluginError
 from winslow.plugins import BaseRegistry
 
 from .base import TaskFilter
-from .builtin import NameFilter, GroupFilter
+from .builtin import AgentFilter, GroupFilter, NameFilter
 from .parser import FilterParser
 from .query import FilterQuery
 
@@ -22,6 +22,7 @@ class FilterRegistry(BaseRegistry):
         self._long = {}
         self._default = NameFilter
         self._register(GroupFilter)
+        self._register(AgentFilter)
         self.load(settings.FILTER_PLUGINS)
 
     def _do_register(self, cls):

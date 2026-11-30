@@ -20,9 +20,22 @@ class GroupFilter(TaskFilter):
         return f"in group '{self.value}'"
 
 
-# The filters that the history search accepts: they read only get_name and
-# get_groups, which TaskInfo also provides. A project filter needs a live task.
-BUILTIN_FILTERS = (NameFilter, GroupFilter)
+class AgentFilter(TaskFilter):
+    short_command = "a"
+    long_command = "agent"
+
+    def matches(self, task):
+        agent_name = task.get_agent_name()
+        return agent_name is not None and self.value.lower() in agent_name.lower()
+
+    def explain(self):
+        return f"agent name contains '{self.value}'"
+
+
+# The filters that the history search accepts: they read only get_name,
+# get_groups and get_agent_name, which TaskInfo also provides. A project filter
+# needs a live task.
+BUILTIN_FILTERS = (NameFilter, GroupFilter, AgentFilter)
 
 
 class _AnyCommand:
@@ -55,6 +68,6 @@ def enforce_builtin_only(query):
     )
     if foreign:
         raise ValueError(
-            f"this search supports only the builtin filters (name, group) - "
+            f"this search supports only the builtin filters (name, group, agent) - "
             f"not: {', '.join(foreign)}."
         )

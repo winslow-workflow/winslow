@@ -1,5 +1,5 @@
 from .base import TaskFilter
-from .builtin import NameFilter, GroupFilter
+from .builtin import AgentFilter, GroupFilter, NameFilter
 from .registry import FilterRegistry
 from .parser import FilterParser
 from .query import FilterQuery

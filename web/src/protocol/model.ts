@@ -112,6 +112,7 @@ export interface TaskInfo {
   task_class: string
   index: number
   groups: string[]
+  agent_name: string | null
   parameters: Record<string, unknown> | null
   dependencies: TaskRef[]
   premier_dependencies: TaskRef[]

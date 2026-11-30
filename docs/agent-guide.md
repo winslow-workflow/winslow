@@ -21,7 +21,10 @@ Winslow owns the order of the work and its state. A workflow is made only of the
 | Give the reason for an outcome | a signal and its message | [Tasks](tasks.md#signal-a-decision-with-a-reason) |
 | Give data with the reason | the `context` of a signal | [Tasks](tasks.md#attach-data-to-a-signal) |
 | Order the tasks | `dependencies` | [Dependencies](dependencies.md#declare-dependencies) |
-| Select tasks | `groups` | [Dependencies](dependencies.md#groups) |
+| Select tasks | a filter: a name, `!g` for a group, `!a` for an agent | [Filters](filters.md) |
+| Put tasks in a group | `groups` | [Dependencies](dependencies.md#groups) |
+| Name the agent that does the work | `agent_name` | [Tasks](tasks.md#name-the-agent-of-a-task) |
+| Review the work of a task | `Producer` and `Reviewer` | [Reviews](review-cycle.md) |
 | Make one task for each item | `Parameter` and `get_parameters` | [Parameterization](parameterization.md) |
 | Share a rule between tasks | a `Constraint` | [Constraints](constraints.md) |
 | Share a value between tasks | a workflow cache | [Caching](caching.md) |

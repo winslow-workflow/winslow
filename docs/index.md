@@ -67,9 +67,10 @@ situation requires. The grid removes the tools that do not fit.
 - [Workflows](workflows.md): declare a workflow, arrange the task files, and share code between workflows.
 - [Tasks](tasks.md): the task lifecycle, and the method that each stage calls.
 - [Dependencies](dependencies.md): order the tasks with the dependency graph, premier and terminal tasks, and groups.
-- [Filters](filters.md): select a subset of the tasks by name or by group.
+- [Filters](filters.md): select a subset of the tasks by name, by group or by agent.
 - [Parameterization](parameterization.md): turn one task class into many task instances.
 - [Constraints](constraints.md): package a gate rule as a class, and share it between tasks.
+- [Reviews](review-cycle.md): let reviewer tasks review the work of producer tasks and send it back.
 - [Caching](caching.md): share expensive data between tasks and workflows with declarative cache classes.
 - [Telemetry](telemetry.md): report task and workflow errors to Sentry or OpenTelemetry.
 - [Plugins](plugins.md): add a tab to the UI, replace a built-in pane, or add a filter command.

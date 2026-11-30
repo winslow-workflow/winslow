@@ -169,6 +169,8 @@ class Graph(_Base):
         )
 
     def generate_pipeline(self, registry):
+        for task_class in registry.classes:
+            task_class.check_agent_name()
         tasks = self._initialize_tasks(registry)
 
         # A parameterized task class has more than one instance.

@@ -1,5 +1,6 @@
 import collections
 import logging
+import string
 import weakref
 from contextlib import contextmanager
 from functools import cached_property
@@ -66,6 +67,14 @@ _CLASS_CONSTRAINTS = {
 }
 
 
+def _placeholder_names(template):
+    """Return the names in the {placeholders} of the template. Raise ValueError
+    for a template that str.format cannot read."""
+    return [
+        name for _, name, _, _ in string.Formatter().parse(template) if name is not None
+    ]
+
+
 class _ExecutionFlag:
     """Batch-scoped flag from the active execution context. This is a descriptor
     and not a property, so the attributes view drops it. Like transient_property,
@@ -92,6 +101,10 @@ class Task(_ParameterizationBase):
 
     # The name attribute comes from _Base.
     groups = None
+
+    # The agent that does the work of this task, or None. A {parameter}
+    # placeholder takes the value of that parameter (see get_agent_name).
+    agent_name = None
 
     # Examples of dependency declarations:
     # dependencies = MyTask
@@ -330,6 +343,48 @@ class Task(_ParameterizationBase):
     @property
     def execution_order(self):
         return (not self.is_premier, self.is_terminal, self.priority)
+
+    def get_agent_name(self):
+        """Return the name of the agent that does the work of this task, or
+        None. Each {parameter} placeholder in agent_name takes the value of the
+        parameter of that name."""
+        if self.agent_name is None:
+            return None
+        return self.agent_name.format_map(self._parameters_dict)
+
+    @classmethod
+    def check_agent_name(cls):
+        """Raise MisconfigurationError when agent_name does not map onto the
+        parameters of the class. The graph calls this for each task class."""
+        if cls.agent_name is None:
+            return
+        if not isinstance(cls.agent_name, str):
+            raise cls._agent_name_error(
+                "is not a string - write, for example, 'writer'."
+            )
+        try:
+            placeholders = _placeholder_names(cls.agent_name)
+        except ValueError as exc:
+            raise cls._agent_name_error(
+                f"is not a valid template ({exc}) - write a placeholder as {{parameter}}."
+            ) from None
+        if not all(name.isidentifier() for name in placeholders):
+            raise cls._agent_name_error(
+                "has a placeholder that is not a parameter name, such as {} or "
+                "{chapter.title} - write each placeholder as {parameter}."
+            )
+        unknown = [name for name in placeholders if name not in cls._parameter_names]
+        if unknown:
+            raise cls._agent_name_error(
+                f"has the placeholders {unknown}, which name no parameter of the class - "
+                f"use its parameters {list(cls._parameter_names)}."
+            )
+
+    @classmethod
+    def _agent_name_error(cls, problem):
+        return MisconfigurationError(
+            f"{cls.__name__}: agent_name {cls.agent_name!r} {problem}"
+        )
 
     @classmethod
     def should_be_initialized(cls, workflow_config, parameters=None):

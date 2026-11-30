@@ -164,6 +164,22 @@ produced.
 For a value that outlives one execution pass - shared reference data, an expensive lookup that many tasks
 read - declare a [cache](caching.md) instead.
 
+## Name the agent of a task
+
+`agent_name` names the agent that does the work of a task. A `{parameter}` placeholder takes the value of that
+parameter, so each instance of a [task with parameters](parameterization.md) gets its own agent:
+
+```python
+class WriteChapter(Task):
+    chapter = Parameter(values=("1", "2", "3"))
+    agent_name = "chapter-writer-{chapter}"     # chapter-writer-1, chapter-writer-2, chapter-writer-3
+```
+
+A name without placeholders is one agent for every instance. The parts of a compound parameter are placeholders
+too, for example `"translator-{source}-{target}"`. `get_agent_name()` returns the name of an instance; override it for
+a name that a template cannot express. The `roster` and `task_detail` reads serve the name as `agent_name`, and the
+[`!a` filter](filters.md#select-by-agent) selects tasks by it.
+
 ## A complete example
 
 The `release` workflow shows every gate in one flow. It builds an artifact, tests it, verifies the report, and

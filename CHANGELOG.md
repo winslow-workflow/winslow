@@ -29,6 +29,11 @@ versions may include breaking changes).
   producer again. A batch that names a reviewer also takes its producers, a run batch checks a review task each time,
   and a review task has no check TTL. A wrong declaration stops the workflow at startup. See the "Reviews" docs page.
 - The `review_files` read and MCP tool serve the paths of the review files of a task.
+- A task names the agent that does its work: `agent_name`, with `{parameter}` placeholders that take the values of
+  the parameters of each instance, and `get_agent_name()`. A placeholder that names no parameter stops the workflow at
+  startup. `TaskInfo.agent_name` serves the name in the `roster` and `task_detail` reads.
+- The built-in `!a` / `!agent` filter selects tasks whose agent name contains the word, also in the history search.
+  A project filter that registers `!a` or `!agent` now clashes with it.
 - The review files of a task are no longer read from a declared `review_path`: Winslow reads only the folders it
   names from identity keys under `REVIEWS_DIR`.
 - The `dependency_statuses` read and MCP tool serve the live status of each dependency of a task.

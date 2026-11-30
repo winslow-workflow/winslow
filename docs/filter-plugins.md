@@ -1,7 +1,7 @@
 # Filter plugins
 
 A filter plugin adds a command to the [filter language](filters.md). The built-in commands select a task by
-its name and by its group. A plugin command can select by any property of a task.
+its name, its group and its agent name. A plugin command can select by any property of a task.
 
 A filter is a class the settings module lists in `FILTER_PLUGINS` (see
 [How Winslow finds a plugin](plugins.md#how-winslow-finds-a-plugin)).
@@ -36,7 +36,8 @@ The three parts of the contract:
 
 Declare a `long_command`, and add a `short_command` when a shorthand helps. Each command must be unique
 across every registered filter. A clash stops the startup with an error that names both filters. The
-built-in commands are `!g` and `!group`; a bare word needs no command, because it is the name selection.
+built-in commands are `!g`, `!group`, `!a` and `!agent`; a bare word needs no command, because it is the name
+selection.
 The commands also give the filter its name (see
 [The name of a plugin](plugins.md#the-name-of-a-plugin)).
 

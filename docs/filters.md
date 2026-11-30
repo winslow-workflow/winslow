@@ -1,7 +1,7 @@
 # Filters
 
-Run or check a subset of the tasks with a filter expression. A filter selects the tasks by name or by
-group, and the operators combine the selections. The `--filter` option and the search box of the
+Run or check a subset of the tasks with a filter expression. A filter selects the tasks by name, by
+group or by agent, and the operators combine the selections. The `--filter` option and the search box of the
 terminal UI accept the same language.
 
 This example declares a group on each task (see [Groups](dependencies.md#groups)):
@@ -27,6 +27,16 @@ The `!g` command selects every task of a group. The long form is `!group`:
 
 ```bash
 winslow run --filter '!g static'    # lint, typecheck
+```
+
+## Select by agent
+
+The `!a` command selects every task whose [agent name](tasks.md#name-the-agent-of-a-task) contains the word. The long
+form is `!agent`, and the match is case-insensitive. A task with no agent name never matches:
+
+```bash
+winslow run --filter '!a chapter-writer'      # every instance of chapter-writer-{chapter}
+winslow run --filter '!agent chapter-writer-2'
 ```
 
 ## Exclude with a negation

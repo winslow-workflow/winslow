@@ -173,6 +173,8 @@ class TaskInfo:
     task_class: str
     index: int
     groups: tuple[str, ...] = ()
+    # The agent that does the work of the task, or None (see Task.agent_name).
+    agent_name: str | None = None
     parameters: dict | None = None
     dependencies: tuple[TaskRef, ...] = ()
     premier_dependencies: tuple[TaskRef, ...] = ()
@@ -204,6 +206,9 @@ class TaskInfo:
 
     def get_groups(self):
         return frozenset(self.groups)
+
+    def get_agent_name(self):
+        return self.agent_name
 
     @property
     def groups_readable(self):
@@ -248,6 +253,7 @@ class TaskInfo:
             # __module__.
             task_class=f"{task_cls.__qualname__} ({_safe_sourcefile(task_cls) or task_cls.__module__})",
             groups=tuple(sorted(task.get_groups())),
+            agent_name=task.get_agent_name(),
             parameters=_display_parameters(task) or None,
             dependencies=tuple(
                 TaskRef.from_task(d)
