@@ -9,6 +9,7 @@ The producing side keeps the from_x classmethods, for example from_task and
 from_batch. A constructor that needs core machinery imports it inside the
 method, so this module imports nothing from winslow at module level."""
 
+import copy
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -356,15 +357,21 @@ class TaskOutcome:
     # require_action signal, or the reason of the runner for a block. The
     # value is empty when the status has no message.
     signal_message: str = ""
+    # The structured data that the task signal gave beside its message: a dict
+    # of JSON values. The value is None when the signal gave no context.
+    signal_context: dict | None = None
 
     @classmethod
     def from_record(cls, status, record):
+        note = record.note_for(status)
         return cls(
             status=status.name,
             started_at=(record.started_at.timestamp() if record.started_at else None),
             duration=record.duration,
             last_log=record.last_log,
-            signal_message=record.message_for(status),
+            signal_message=note.message,
+            # A copy, so a change by the reader does not reach the record.
+            signal_context=copy.deepcopy(note.context),
         )
 
 

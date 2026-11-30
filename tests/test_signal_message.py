@@ -130,7 +130,7 @@ def test_a_mirrored_status_does_not_inherit_a_message(e2e_repo):
     store.settle(key, S.BLOCKED, "the gate is closed")
     workflow.runner._mirror_batch_status(task, S.COMPLETED, "batch")
 
-    assert store.get_record(key).message_for(store[key]) == ""
+    assert store.get_record(key).note_for(store[key]).message == ""
 
 
 def test_the_message_belongs_to_the_status_that_carried_it(e2e_repo):
@@ -143,20 +143,20 @@ def test_the_message_belongs_to_the_status_that_carried_it(e2e_repo):
 
     store.settle(key, S.BLOCKED, "the gate is closed")
     assert store[key] is S.BLOCKED
-    assert record.message_for(S.BLOCKED) == "the gate is closed"
+    assert record.note_for(S.BLOCKED).message == "the gate is closed"
 
     store.settle(key, S.BLOCKED)
-    assert record.message_for(S.BLOCKED) == "the gate is closed"
+    assert record.note_for(S.BLOCKED).message == "the gate is closed"
 
     store.settle(key, S.BLOCKED, "another gate is closed")
-    assert record.message_for(S.BLOCKED) == "another gate is closed"
+    assert record.note_for(S.BLOCKED).message == "another gate is closed"
 
     # A reader that holds an older status gets no message of another status.
-    assert record.message_for(S.FAILED) == ""
+    assert record.note_for(S.FAILED).message == ""
 
     store.settle(key, S.CHECKING_COMPLETION)
     store.settle(key, S.BLOCKED)
-    assert record.message_for(S.BLOCKED) == ""
+    assert record.note_for(S.BLOCKED).message == ""
 
 
 def test_the_batch_read_serves_one_batch_and_defaults_to_the_latest(e2e_repo):

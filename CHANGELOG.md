@@ -19,11 +19,15 @@ versions may include breaking changes).
   from `block`, `fail`, `require_action` or a rejected constraint. The `history` read serves it over the
   local client, the websocket and MCP.
 - The `batch` read and MCP tool serve the outcomes of one batch, the latest batch by default.
+- A task signal takes an optional `context`, a dict of JSON values beside its message: `skip`, `block`,
+  `fail`, `require_action`, the `_if` forms, and `reject` / `reject_if` of a constraint. The task outcome
+  carries it as `signal_context` in each `batch` and `history` answer, so a client reads the data and does
+  not parse the message. The context is checked and copied on every call of the method.
 
 ### Changed
 
-- `Runner.set_status` takes an optional `message`. A custom runner that overrides it must accept the
-  argument.
+- `Runner.set_status` takes an optional `message` and an optional `context`. A custom runner that overrides
+  it must accept both arguments.
 - The block message of a task behind failing dependencies names each dependency and its status.
 
 ## [0.8.2] — 2026-10-28

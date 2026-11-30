@@ -1,3 +1,8 @@
+import math
+
+from winslow.util import safe_repr
+
+
 class WinslowException(Exception):
     """The root of each exception that winslow raises intentionally."""
 
@@ -10,11 +15,101 @@ class WinslowError(WinslowException):
 class TaskSignal(WinslowException):
     """Flow control. A task hook raises it and the status handlers of the runner
     consume it. A signal that escapes the runner is a defect and stops the
-    program. The CLI does not handle it."""
+    program. The CLI does not handle it.
+
+    context is optional structured data beside the message: a dict of JSON
+    values. The task outcome carries it as signal_context, so a client reads
+    the data and does not parse the message (see TaskOutcome)."""
+
+    def __init__(self, *args, context=None):
+        super().__init__(*args)
+        self.context = signal_context(context)
 
 
 class MisconfigurationError(WinslowError):
     pass
+
+
+# The served reads encode a context as JSON. These limits keep each accepted
+# context inside the limits of the encoders: 64 bits for an int, and a nesting
+# depth below the limit of the wire codec.
+_CONTEXT_INT_BITS = 64
+_CONTEXT_DEPTH = 64
+_CONTEXT_TYPES = (
+    "a signal context holds str, int, finite float, bool, None, list and dict "
+    "values - convert the value to one of these types first."
+)
+
+
+def signal_context(context):
+    """Return a JSON copy of the context of a task signal, or None for no
+    context. Each method that takes a context calls this at once, so the error
+    names the line of the author. The copy holds plain values, so a later
+    change of the source value does not reach the record."""
+    if context is None:
+        return None
+    if not isinstance(context, dict):
+        raise MisconfigurationError(
+            f"The context of a task signal must be a dict, got "
+            f"{type(context).__name__} - pass context={{'name': value}}."
+        )
+    return _json_value(context, "context", _CONTEXT_DEPTH)
+
+
+def _json_text(text, path):
+    try:
+        text.encode("utf-8")
+    except UnicodeEncodeError:
+        raise MisconfigurationError(
+            f"{path} holds text that UTF-8 cannot encode ({text!a:.80}) - remove "
+            f"the unpaired surrogate, for example with "
+            f"text.encode('utf-8', 'replace').decode()."
+        ) from None
+    # A plain str, so a str subclass such as an enum member does not reach
+    # the record.
+    return str.__str__(text)
+
+
+def _json_value(value, path, depth):
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, str):
+        return _json_text(value, path)
+    if isinstance(value, int):
+        if value.bit_length() > _CONTEXT_INT_BITS:
+            raise MisconfigurationError(
+                f"{path} is an int of {value.bit_length()} bits, and a signal "
+                f"context holds an int of {_CONTEXT_INT_BITS} bits at most - pass "
+                f"str(value)."
+            )
+        return int(value)
+    if isinstance(value, float) and math.isfinite(value):
+        return float(value)
+    if isinstance(value, (list, tuple, dict)) and not depth:
+        raise MisconfigurationError(
+            f"{safe_repr(path)} is nested deeper than {_CONTEXT_DEPTH} levels, or it "
+            f"contains itself - flatten the context."
+        )
+    if isinstance(value, (list, tuple)):
+        return [
+            _json_value(item, f"{path}[{i}]", depth - 1) for i, item in enumerate(value)
+        ]
+    if isinstance(value, dict):
+        key = next((key for key in value if not isinstance(key, str)), None)
+        if key is not None:
+            raise MisconfigurationError(
+                f"{path} has the key {safe_repr(key)}, a {type(key).__name__} - a "
+                f"key of a signal context must be a str, for example "
+                f"{safe_repr(str(key))!r}."
+            )
+        return {
+            _json_text(key, path): _json_value(item, f"{path}[{key!r:.80}]", depth - 1)
+            for key, item in value.items()
+        }
+    raise MisconfigurationError(
+        f"{path} is {safe_repr(value)}, a {type(value).__name__}, which is not "
+        f"JSON data - {_CONTEXT_TYPES}"
+    )
 
 
 class InitializationError(WinslowError):

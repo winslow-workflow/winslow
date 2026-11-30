@@ -50,12 +50,12 @@ _REJECTION_SIGNALS = {
 @contextmanager
 def _rejection_as_signal(ctype):
     """Convert a ConstraintRejection from the body into the task signal of the
-    list, with the same text. The handlers of that signal then set the status
-    and its message."""
+    list, with the same text and the same context. The handlers of that signal
+    then set the status, its message and its context."""
     try:
         yield
     except exceptions.ConstraintRejection as e:
-        raise _REJECTION_SIGNALS[ctype](str(e)) from e
+        raise _REJECTION_SIGNALS[ctype](str(e), context=e.context) from e
 
 
 # Class-level gates. The graph evaluates them at init, before an instance exists.
@@ -508,29 +508,38 @@ class Task(_ParameterizationBase):
         simulate the change. The default makes no change."""
         pass
 
-    def block(self, msg):
-        raise exceptions.TaskBlock(msg)
+    # These methods control the flow. context is optional structured data
+    # beside the message: a dict of JSON values. The task outcome carries it
+    # as signal_context (see TaskSignal).
 
-    def skip(self, msg):
-        raise exceptions.TaskSkip(msg)
+    def block(self, msg, context=None):
+        raise exceptions.TaskBlock(msg, context=context)
 
-    def fail(self, msg):
-        raise exceptions.TaskFailure(msg)
+    def skip(self, msg, context=None):
+        raise exceptions.TaskSkip(msg, context=context)
 
-    def require_action(self, msg):
-        raise TaskActionRequired(msg)
+    def fail(self, msg, context=None):
+        raise exceptions.TaskFailure(msg, context=context)
 
-    def _check_and_raise(self, condition, msg, method):
+    def require_action(self, msg, context=None):
+        raise TaskActionRequired(msg, context=context)
+
+    def _check_and_raise(self, condition, msg, method, context=None):
+        # The context is checked on every call, and not only when the
+        # condition is true. A defect in it thus shows on the first call.
+        context = exceptions.signal_context(context)
         result = condition() if callable(condition) else condition
 
         if result:
-            method(msg)
+            # An override of the method with the signature (msg) stays legal
+            # for a call without a context.
+            method(msg) if context is None else method(msg, context=context)
 
-    def block_if(self, condition, msg):
-        self._check_and_raise(condition, msg, self.block)
+    def block_if(self, condition, msg, context=None):
+        self._check_and_raise(condition, msg, self.block, context)
 
-    def skip_if(self, condition, msg):
-        self._check_and_raise(condition, msg, self.skip)
+    def skip_if(self, condition, msg, context=None):
+        self._check_and_raise(condition, msg, self.skip, context)
 
-    def fail_if(self, condition, msg):
-        self._check_and_raise(condition, msg, self.fail)
+    def fail_if(self, condition, msg, context=None):
+        self._check_and_raise(condition, msg, self.fail, context)

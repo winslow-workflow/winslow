@@ -43,6 +43,13 @@ from .execution import (
 )
 
 
+def _reason(signal):
+    """Return the message and the context of a task signal as the keyword
+    arguments of set_status. A signal class with its own constructor can lack
+    the context attribute."""
+    return {"message": str(signal), "context": getattr(signal, "context", None)}
+
+
 class BaseRunner(_Base):
     # A stop request sets an event on the batch and writes no status, so a
     # wait cannot end on its own. Each wait ends after this many seconds and
@@ -218,10 +225,13 @@ class BaseRunner(_Base):
                 if self.orchestrator_config.reraise_errors:
                     raise
 
-    def set_status(self, task, status, batch_uuid, origin=Origin.RUN, message=""):
+    def set_status(
+        self, task, status, batch_uuid, origin=Origin.RUN, message="", context=None
+    ):
         """Write the status of the task. message says why: the text of a task
-        signal, or the reason of the runner for a block. The interactive
-        runner keeps it on the execution record (see TaskOutcome)."""
+        signal, or the reason of the runner for a block. context is the
+        structured data of the task signal. The interactive runner keeps both
+        on the execution record (see TaskOutcome)."""
         # The current runners abort on ERROR, but a custom runner may
         # introduce retry logic in a batch. An errored task can then run
         # again in the same batch, and the RUNNING write must reset the flag.
@@ -304,7 +314,7 @@ class BaseRunner(_Base):
                 self.set_status(task, status, batch_uuid)
             except TaskBlock as e:
                 task.logger.error(e)
-                self.set_status(task, TaskStatus.BLOCKED, batch_uuid, message=str(e))
+                self.set_status(task, TaskStatus.BLOCKED, batch_uuid, **_reason(e))
 
     def _check_task_eligibility(self, task, _):  # The signature matches _batch_call
         # This does not run in task_scope. An eligibility check that fails must
@@ -357,7 +367,7 @@ class BaseRunner(_Base):
                     return
             except TaskBlock as e:
                 task.logger.error(e)
-                self.set_status(task, TaskStatus.BLOCKED, batch_uuid, message=str(e))
+                self.set_status(task, TaskStatus.BLOCKED, batch_uuid, **_reason(e))
                 return
 
         with self.task_scope(task, batch_uuid, phase):
@@ -380,15 +390,15 @@ class BaseRunner(_Base):
                 self.set_status(task, stat, batch_uuid)
             except TaskBlock as e:
                 task.logger.error(e)
-                self.set_status(task, TaskStatus.BLOCKED, batch_uuid, message=str(e))
+                self.set_status(task, TaskStatus.BLOCKED, batch_uuid, **_reason(e))
             except TaskActionRequired as e:
                 task.logger.info(str(e))
                 self.set_status(
-                    task, TaskStatus.ACTION_REQUIRED, batch_uuid, message=str(e)
+                    task, TaskStatus.ACTION_REQUIRED, batch_uuid, **_reason(e)
                 )
             except TaskFailure as e:
                 task.logger.error(e)
-                self.set_status(task, TaskStatus.FAILED, batch_uuid, message=str(e))
+                self.set_status(task, TaskStatus.FAILED, batch_uuid, **_reason(e))
 
     def _run_task(self, task, batch_uuid):
         with self.task_scope(task, batch_uuid, ExecutionPhase.RUN) as ctx:

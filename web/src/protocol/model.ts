@@ -130,6 +130,7 @@ export interface TaskOutcome {
   duration: number | null
   last_log: string
   signal_message: string
+  signal_context: Record<string, unknown> | null
 }
 
 export interface BatchOutcome {

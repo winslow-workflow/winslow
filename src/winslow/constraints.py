@@ -47,7 +47,11 @@ class for the lifecycle of the hook is also rejected.
 from enum import Enum, auto
 
 from winslow.conf import settings
-from winslow.exceptions import ConstraintRejection, MisconfigurationError
+from winslow.exceptions import (
+    ConstraintRejection,
+    MisconfigurationError,
+    signal_context,
+)
 from winslow.util import to_tuple
 
 
@@ -103,16 +107,20 @@ class _ConstraintBase(metaclass=_ConstraintMeta):
     def env(self):
         return settings.ENV
 
-    def reject(self, msg):
+    def reject(self, msg, context=None):
         """Reject the task, or the task class, with a reason. The list that
-        holds the constraint selects the task signal and the status."""
-        raise ConstraintRejection(msg)
+        holds the constraint selects the task signal and the status. context
+        is optional structured data. The task signal of the list receives it
+        (see TaskSignal)."""
+        raise ConstraintRejection(msg, context=context)
 
-    def reject_if(self, condition, msg):
+    def reject_if(self, condition, msg, context=None):
         """Call reject when the condition is true. The condition is a value or
         a callable, as in Task.block_if."""
+        # The context is checked on every call, as in Task._check_and_raise.
+        context = signal_context(context)
         if condition() if callable(condition) else condition:
-            self.reject(msg)
+            self.reject(msg) if context is None else self.reject(msg, context=context)
 
 
 class Constraint(_ConstraintBase):

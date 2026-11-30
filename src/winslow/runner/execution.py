@@ -96,11 +96,13 @@ class PhaseSpan:
 
 
 class StatusNote(NamedTuple):
-    """One status of a record with the message of the task signal that set it.
-    The message is empty when no signal set the status."""
+    """One status of a record with the message and the context of the task
+    signal that set it. The message is empty and the context is None when no
+    signal set the status."""
 
     status: object = None
     message: str = ""
+    context: dict | None = None
 
 
 @dataclass(eq=False)
@@ -125,8 +127,8 @@ class ExecutionRecord:
     # ExecutionPhase -> tuple[CacheReadSnapshot]. A repeated phase overwrites,
     # so the last occurrence wins, exactly like transient_snapshots.
     cache_snapshots: dict = field(default_factory=dict)
-    # The last status write with its message, rebound as one value. A reader
-    # on another thread thus gets a message together with its status.
+    # The last status write with its message and its context, rebound as one
+    # value. A reader on another thread thus gets them together with the status.
     note: StatusNote = StatusNote()
 
     def __post_init__(self):
@@ -180,17 +182,17 @@ class ExecutionRecord:
         if cache_reads:
             self.cache_snapshots = {**self.cache_snapshots, phase: cache_reads}
 
-    def annotate(self, status, message=""):
-        """Bind the message to the status. A repeated status without a message
-        keeps the message of the first write."""
-        if message or self.note.status is not status:
-            self.note = StatusNote(status, message)
+    def annotate(self, status, message="", context=None):
+        """Bind the message and the context to the status. A repeated status
+        with neither keeps the note of the first write."""
+        if message or context is not None or self.note.status is not status:
+            self.note = StatusNote(status, message, context)
 
-    def message_for(self, status) -> str:
-        """Return the message of the status, or an empty string when the last
-        note belongs to another status."""
+    def note_for(self, status) -> StatusNote:
+        """Return the note of the status. The result is an empty note when the
+        last note belongs to another status."""
         note = self.note
-        return note.message if note.status is status else ""
+        return note if note.status is status else StatusNote(status)
 
     def append_log(self, line: str):
         with self._log_lock:

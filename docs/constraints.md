@@ -73,6 +73,18 @@ The constraint gives the reason, and the list that holds it selects the
 fails its task. The message of a block or a fail is the `signal_message` of the task outcome, which the
 `history` and `batch` reads of a [served session](serve.md) carry. The message of a skip is a line in the log.
 
+Both methods take an optional `context`, as the signal methods of a task do (see
+[Attach data to a signal](tasks.md#attach-data-to-a-signal)). The context goes with the reason into the
+task signal of the list, and the outcome of a blocked or failed task carries it as `signal_context`:
+
+```python
+class ReportsFetched(Constraint):
+    def apply(self, task):
+        missing = task.missing_reports()
+        self.reject_if(missing, f"{len(missing)} reports are not fetched", context={"missing": missing})
+        return True
+```
+
 ## Limit where a constraint can go
 
 The `valid_types` attribute declares the lists that can hold the constraint. Declare one type, or a

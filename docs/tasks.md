@@ -104,6 +104,32 @@ class NightlyReport(Task):
         return True
 ```
 
+### Attach data to a signal
+
+Each signal method and each `_if` form takes an optional `context` beside the message. The context is a dict
+of data for a client that reads the outcome:
+
+```python
+class FetchReports(Task):
+    def check(self):
+        missing = self.missing_reports()
+        self.fail_if(
+            missing,
+            f"{len(missing)} reports are not fetched",
+            context={"missing": missing},
+        )
+        return True
+```
+
+The outcome of a task that is `BLOCKED`, `FAILED` or `ACTION REQUIRED` carries the message as
+`signal_message` and the context as `signal_context`, in each `batch` and `history` answer of a
+[served session](serve.md). A client reads `signal_context["missing"]` as a list. The session keeps the
+context of every batch.
+
+A context holds JSON values: strings, numbers, booleans, `None`, lists, and dicts with string keys. Winslow
+checks and copies the context on every call of the method, so the outcome holds the values of that moment.
+A tuple arrives as a list.
+
 !!! warning "A signal belongs to one method"
 
     A signal that a method does not accept becomes an `ERROR`. The `skip` signal is for `is_eligible`, the

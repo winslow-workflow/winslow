@@ -54,11 +54,11 @@ class ExecutionRecordStore(TaskStore):
         if record is not None:
             record.info = TaskInfo.from_task(task, full=True, root_dir=self.root_dir)
 
-    def settle(self, task_key, status, message=""):
-        """Write the status of one record with the message of its task signal
-        (see ExecutionRecord.annotate). The note is bound before the status,
-        so a reader that sees the status also finds its message."""
-        self._records[task_key].annotate(status, message)
+    def settle(self, task_key, status, message="", context=None):
+        """Write the status of one record with the message and the context of
+        its task signal (see ExecutionRecord.annotate). The note is bound
+        before the status, so a reader that sees the status also finds them."""
+        self._records[task_key].annotate(status, message, context)
         self[task_key] = status
 
     def get_record(self, task_key) -> ExecutionRecord:
