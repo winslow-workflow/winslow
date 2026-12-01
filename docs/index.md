@@ -2,6 +2,13 @@
 
 **A workflow and state manager that serves terminals and agents.**
 
+<div style="aspect-ratio: 16 / 9; width: 100%; margin: 1em 0 0.4em;">
+  <iframe src="deck/index.html" title="The Winslow slide deck" loading="lazy" allowfullscreen
+    style="width: 100%; height: 100%; border: 1px solid var(--md-default-fg-color--lightest); border-radius: 4px;"></iframe>
+</div>
+
+Select a style, then use the arrow keys to move between the slides. <a href="deck/index.html" target="_blank">Open the deck in its own tab</a>.
+
 Winslow runs work as a set of small tasks. Each task declares the tasks it depends on. Winslow builds the
 dependency graph and runs the tasks in the correct order.
 

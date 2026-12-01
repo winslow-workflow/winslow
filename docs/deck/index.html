@@ -1,0 +1,1325 @@
+<!doctype html>
+<html lang="en" data-style="hip">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Winslow Deck</title>
+<link rel="icon" id="favicon" href="data:,">
+<link rel="stylesheet" href="vendor/reset.css">
+<link rel="stylesheet" href="vendor/reveal.css">
+<link rel="stylesheet"
+  href="https://fonts.googleapis.com/css2?family=Carlito:wght@400;700&family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&family=Press+Start+2P&family=VT323&display=swap">
+<style>
+/* Layout: a fixed stage holds the Reveal deck. The corporate style adds spreadsheet chrome above and below it. */
+:root {
+  --bg: #e7e6e6; --panel: #ffffff; --fg: #1f1f1f; --muted: #595959; --line: #d4d4d4; --grid: #e4e4e4;
+  --accent: #217346; --accent-fg: #ffffff; --head: #1f3864;
+  --c1: #4472c4; --c2: #ed7d31; --c3: #a5a5a5; --c4: #ffc000; --up: #c00000; --down: #00a651;
+  --font: Carlito, Calibri, Arial, sans-serif; --font-head: Carlito, Calibri, Arial, sans-serif;
+  --mono: Consolas, "Courier New", monospace;
+  --top: 0px; --bottom: 0px;
+  color-scheme: light;
+}
+:root[data-style="corporate"].started { --top: 96px; --bottom: 56px; }
+:root[data-style="hip"] {
+  --bg: #0d0b14; --panel: #17141f; --fg: #f4f1fb; --muted: #a9a3b8; --line: #2c2738; --grid: transparent;
+  --accent: #ff5a36; --accent-fg: #0d0b14; --head: #f4f1fb;
+  --c1: #ff5a36; --c2: #7c5cff; --c3: #5d576b; --c4: #ffd166; --up: #ff5a36; --down: #3ddc97;
+  --font: Inter, system-ui, sans-serif; --font-head: "Space Grotesk", Inter, sans-serif;
+  --mono: ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+:root[data-style="pixel"] {
+  --bg: #1a1c2c; --panel: #29366f; --fg: #f4f4f4; --muted: #94b0c2; --line: #3b5dc9; --grid: transparent;
+  --accent: #ffcd75; --accent-fg: #1a1c2c; --head: #ffcd75;
+  --c1: #41a6f6; --c2: #ef7d57; --c3: #94b0c2; --c4: #ffcd75; --up: #b13e53; --down: #38b764;
+  --font: VT323, "Courier New", monospace; --font-head: "Press Start 2P", "Courier New", monospace;
+  --mono: VT323, "Courier New", monospace;
+  color-scheme: dark;
+}
+
+html, body { height: 100%; margin: 0; background: var(--bg); color: var(--fg); font-family: var(--font); }
+#stage { position: fixed; inset: var(--top) 0 var(--bottom) 0; background-color: var(--panel);
+  background-image: linear-gradient(var(--grid) 1px, transparent 1px), linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+  background-size: 96px 24px; }
+.reveal-viewport, .reveal { background: transparent; color: var(--fg); }
+.reveal { font-family: var(--font); font-size: 30px; line-height: 1.3; }
+.reveal .slides { text-align: left; }
+.reveal .slides section { box-sizing: border-box; padding: 0 20px; }
+
+.reveal h1, .reveal h2 { font-family: var(--font-head); color: var(--head); margin: 0; text-wrap: balance; }
+.reveal h2 { font-size: 46px; font-weight: 700; padding-bottom: 10px; border-bottom: 4px solid var(--c1); margin-bottom: 28px; }
+.reveal ul { list-style: square; margin: 0; padding-left: 1.1em; display: flex; flex-direction: column; gap: 18px; }
+.reveal ul ul { margin-top: 14px; gap: 10px; list-style: disc; }
+.reveal li::marker { color: var(--c1); }
+.reveal code { font-family: var(--mono); font-size: .9em; background: color-mix(in srgb, var(--c1) 14%, transparent);
+  padding: 1px 6px; border-radius: 3px; }
+.reveal a { color: var(--c1); }
+.cols { display: grid; grid-template-columns: minmax(0, 1fr) 520px; gap: 40px; align-items: start; }
+.cols.wide { grid-template-columns: minmax(0, 1fr) 600px; }
+.viz { margin: 0; position: relative; }
+.chartbox { position: relative; width: 100%; height: 400px; background: var(--panel); border: 1px solid var(--line);
+  box-sizing: border-box; padding: 8px; }
+.note { font-size: 18px; color: var(--muted); margin-top: 8px; }
+
+/* Trend arrows, drawn over the empty corner of a chart. */
+.trend { position: absolute; width: 190px; pointer-events: none; }
+.trend.up { left: 18%; top: 18%; }
+.trend.down { right: 6%; top: 16%; }
+.trend.down svg { transform: scaleY(-1); }
+.trend svg { display: block; width: 100%; filter: drop-shadow(3px 4px 0 rgba(0, 0, 0, .25)); }
+.trend.up path { fill: var(--up); }
+.trend.down path { fill: var(--down); }
+.badge { position: absolute; right: 8%; top: 44%; font-weight: 700; font-size: 34px; color: var(--down); }
+
+/* Tables in the spreadsheet look. */
+.xl { border-collapse: collapse; width: 100%; font-size: 24px; background: var(--panel); }
+.xl th, .xl td { border: 1px solid var(--line); padding: 8px 12px; text-align: left; }
+.xl th { background: var(--c1); color: #fff; font-weight: 700; }
+.xl tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--c1) 10%, var(--panel)); }
+.xl td.no { background: #ffc7ce !important; color: #9c0006; font-weight: 700; text-align: center; }
+.xl td.yes { background: #c6efce !important; color: #006100; font-weight: 700; text-align: center; }
+.xl td.bar { background: var(--c2) !important; }
+.xl td.n, .xl th.n { text-align: center; width: 44px; padding: 8px 0; }
+
+/* Diagrams. */
+.dia { width: 100%; height: auto; display: block; }
+.dia rect, .dia polygon { fill: color-mix(in srgb, var(--c1) 16%, var(--panel)); stroke: var(--c1); stroke-width: 2; }
+.dia .alt rect { fill: color-mix(in srgb, var(--c2) 18%, var(--panel)); stroke: var(--c2); }
+.dia .ok rect { fill: color-mix(in srgb, var(--down) 18%, var(--panel)); stroke: var(--down); }
+.dia line, .dia polyline { stroke: var(--muted); stroke-width: 2; fill: none; }
+.dia text { fill: var(--fg); font-family: var(--font); font-size: 15px; text-anchor: middle; }
+.dia text.m { font-family: var(--mono); font-weight: 700; }
+.dia text.s { font-size: 12px; fill: var(--muted); }
+
+/* The style chooser and the title slide. */
+.dialog { width: 760px; margin: 40px auto 0; background: var(--panel); border: 1px solid var(--line);
+  box-shadow: 6px 8px 0 rgba(0, 0, 0, .18); }
+.dialog .bar { background: var(--accent); color: var(--accent-fg); padding: 0 16px; font-weight: 700; font-size: 22px;
+  height: 46px; line-height: 46px; overflow: hidden; white-space: nowrap; }
+.dialog .body { padding: 28px 32px 32px; display: flex; flex-direction: column; gap: 24px; }
+.dialog h1 { font-size: 56px; height: 80px; line-height: 80px; overflow: hidden; white-space: nowrap; }
+.choices button, .begin { height: 64px; line-height: 1; box-sizing: border-box; white-space: nowrap; overflow: hidden; }
+.choices { display: flex; gap: 16px; }
+.choices button, .begin { font: inherit; font-size: 26px; padding: 0 10px; cursor: pointer; flex: 1;
+  background: var(--panel); color: var(--fg); border: 2px solid var(--line); }
+.choices button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--panel)); font-weight: 700; }
+.begin { flex: none; align-self: flex-end; width: 200px; background: var(--accent); color: var(--accent-fg);
+  border-color: var(--accent); font-weight: 700; }
+.choices button:focus-visible, .begin:focus-visible, .tabs button:focus-visible { outline: 3px solid var(--c4); outline-offset: 2px; }
+.wordart { font-size: 150px !important; font-style: italic; letter-spacing: 2px; display: inline-block;
+  background: linear-gradient(#ffd966, #ed7d31 55%, #c00000); -webkit-background-clip: text; background-clip: text;
+  color: transparent !important; filter: drop-shadow(5px 6px 0 #1f3864); transform: skewX(-8deg); padding: 0 20px 10px 0; }
+.sub { font-size: 40px; margin: 18px 0 36px; }
+
+/* Spreadsheet chrome: shown in the corporate style only. */
+.chrome { display: none; }
+:root[data-style="corporate"].started .chrome { display: flex; }
+#top { position: fixed; inset: 0 0 auto 0; height: 96px; flex-direction: column; font-size: 14px; z-index: 5; }
+#titlebar { background: var(--accent); color: #fff; height: 30px; display: flex; align-items: center; padding: 0 12px; gap: 12px; }
+#titlebar b { flex: 1; text-align: center; font-weight: 400; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ribbon { background: #f3f3f3; height: 34px; display: flex; align-items: center; gap: 18px; padding: 0 12px;
+  border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden; color: #333; }
+#ribbon .on { color: var(--accent); font-weight: 700; border-bottom: 3px solid var(--accent); padding: 6px 0 4px; }
+#fx { background: #fff; height: 31px; display: flex; align-items: center; border-bottom: 1px solid var(--line); color: #222; }
+#fx span { padding: 0 12px; border-right: 1px solid var(--line); height: 100%; display: flex; align-items: center; }
+#fx #cell { width: 60px; }
+#fx #formula { border: 0; font-family: var(--mono); white-space: nowrap; overflow: hidden; }
+#bottom { position: fixed; inset: auto 0 0 0; height: 56px; flex-direction: column; font-size: 14px; z-index: 5; }
+.tabs { height: 31px; background: #f3f3f3; display: flex; align-items: flex-end; gap: 2px; padding: 0 12px;
+  border-top: 1px solid var(--line); overflow-x: auto; }
+.tabs button { font: inherit; border: 1px solid var(--line); border-top: 0; background: #e7e6e6; color: #333;
+  padding: 5px 12px; cursor: pointer; white-space: nowrap; }
+.tabs button.on { background: #fff; color: var(--accent); font-weight: 700; border-bottom: 3px solid var(--accent); }
+#status { height: 25px; background: var(--accent); color: #fff; display: flex; align-items: center; gap: 24px; padding: 0 12px; }
+#status .sp { flex: 1; }
+
+/* Hip: rounded shapes with volume. Each surface has a top highlight, a dark lower edge and a soft drop shadow. */
+:root[data-style="hip"] {
+  --raise: inset 0 1px 0 rgba(255, 255, 255, .14), inset 0 -3px 0 rgba(0, 0, 0, .35), 0 16px 32px rgba(0, 0, 0, .55), 0 4px 8px rgba(0, 0, 0, .4);
+  --surface: linear-gradient(180deg, #262033, #17141f);
+}
+:root[data-style="hip"] #stage { background:
+  radial-gradient(900px 600px at 12% 0%, #2f1d57 0%, transparent 60%),
+  radial-gradient(800px 600px at 100% 100%, #55211b 0%, transparent 55%), var(--bg); }
+:root[data-style="hip"] .reveal h2 { border: 0; font-size: 54px; letter-spacing: -1.5px; margin-bottom: 30px; padding: 0; }
+:root[data-style="hip"] .reveal .cols > ul { list-style: none; padding: 0; gap: 16px; }
+:root[data-style="hip"] .reveal .cols > ul > li { background: var(--surface); border-radius: 22px; padding: 18px 24px; box-shadow: var(--raise); }
+:root[data-style="hip"] .reveal code { border-radius: 10px; background: #33294d; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .45); padding: 2px 10px; }
+:root[data-style="hip"] .reveal a { color: var(--c4); }
+:root[data-style="hip"] .chartbox, :root[data-style="hip"] .xl, :root[data-style="hip"] .dialog {
+  border: 0; border-radius: 28px; background: var(--surface); box-shadow: var(--raise); }
+:root[data-style="hip"] .chartbox { padding: 20px; }
+:root[data-style="hip"] .xl { border-collapse: separate; border-spacing: 0; overflow: hidden; }
+:root[data-style="hip"] .xl th, :root[data-style="hip"] .xl td { border: 0; padding: 14px 20px; }
+:root[data-style="hip"] .xl th { background: transparent; color: var(--muted); font-size: 16px; letter-spacing: 1.5px; text-transform: uppercase; }
+:root[data-style="hip"] .xl td { border-top: 1px solid var(--line); background: transparent !important; }
+:root[data-style="hip"] .xl td.no { color: var(--up); }
+:root[data-style="hip"] .xl td.yes { color: var(--down); }
+:root[data-style="hip"] .xl td.bar::after { content: ""; display: block; height: 20px; border-radius: 10px;
+  background: linear-gradient(180deg, #ff8a6b, var(--accent)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), 0 5px 0 #a8321a, 0 10px 14px rgba(0, 0, 0, .5); }
+:root[data-style="hip"] .dialog { overflow: hidden; }
+:root[data-style="hip"] .dialog .bar { background: transparent; color: var(--muted); }
+:root[data-style="hip"] .choices button, :root[data-style="hip"] .begin { border: 0; border-radius: 20px;
+  background: linear-gradient(180deg, #342c48, #231d31); color: var(--fg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .16), 0 6px 0 #08060d, 0 16px 24px rgba(0, 0, 0, .5);
+  transition: transform .08s, box-shadow .08s; }
+:root[data-style="hip"] .choices button[aria-pressed="true"], :root[data-style="hip"] .begin {
+  background: linear-gradient(180deg, #ff8a6b, var(--accent)); color: var(--accent-fg);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), 0 6px 0 #a8321a, 0 16px 24px rgba(0, 0, 0, .5); }
+:root[data-style="hip"] .choices button:active, :root[data-style="hip"] .begin:active { transform: translateY(4px);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .2), 0 2px 0 #08060d, 0 6px 10px rgba(0, 0, 0, .5); }
+:root[data-style="hip"] .dia rect, :root[data-style="hip"] .dia polygon { rx: 18px; stroke: none; fill: #322a47;
+  filter: drop-shadow(0 8px 0 #0a0810) drop-shadow(0 14px 12px rgba(0, 0, 0, .5)); }
+:root[data-style="hip"] .dia .alt rect { fill: var(--c2); filter: drop-shadow(0 8px 0 #4a34b3) drop-shadow(0 14px 12px rgba(0, 0, 0, .5)); }
+:root[data-style="hip"] .dia .ok rect { fill: #1f8f63; filter: drop-shadow(0 8px 0 #125a3e) drop-shadow(0 14px 12px rgba(0, 0, 0, .5)); }
+:root[data-style="hip"] .dia text.s { fill: var(--fg); opacity: .8; }
+:root[data-style="hip"] .dia line, :root[data-style="hip"] .dia polyline { stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-style="hip"] .wordart { font-style: normal; font-size: 170px !important; letter-spacing: -6px; transform: none;
+  background: linear-gradient(100deg, #ff8a6b, var(--accent) 40%, var(--c2)); -webkit-background-clip: text; background-clip: text;
+  filter: drop-shadow(0 8px 0 #08060d) drop-shadow(0 22px 24px rgba(0, 0, 0, .6)); }
+:root[data-style="hip"] .trend svg { filter: drop-shadow(0 7px 0 rgba(0, 0, 0, .45)) drop-shadow(0 16px 14px rgba(0, 0, 0, .5)); }
+:root[data-style="hip"] .badge { background: var(--down); color: #06281b; padding: 8px 22px; border-radius: 999px; font-size: 28px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .5), 0 5px 0 #1d7a52, 0 12px 16px rgba(0, 0, 0, .5); }
+/* Hip depth: the light comes from the top left, so each shape is extruded down and to the right. */
+:root[data-style="hip"] {
+  --surface: linear-gradient(135deg, #3f3755, #2c2640);
+  --lit: inset 1px 1px 0 rgba(255, 255, 255, .22);
+  --raise: var(--lit), 1px 1px 0 #1c1729, 2px 2px 0 #1c1729, 3px 3px 0 #1c1729, 4px 4px 0 #1c1729, 10px 14px 22px rgba(0, 0, 0, .5);
+  --raise-btn: var(--lit), 1px 1px 0 #1c1729, 2px 2px 0 #1c1729, 3px 3px 0 #1c1729, 4px 4px 0 #1c1729, 5px 5px 0 #1c1729, 12px 16px 20px rgba(0, 0, 0, .5);
+  --raise-accent: inset 1px 1px 0 rgba(255, 255, 255, .5), 1px 1px 0 #a8321a, 2px 2px 0 #a8321a, 3px 3px 0 #a8321a, 4px 4px 0 #a8321a, 5px 5px 0 #a8321a, 12px 16px 20px rgba(0, 0, 0, .5);
+}
+:root[data-style="hip"] .choices button { background: linear-gradient(135deg, #4a4163, #342d49); box-shadow: var(--raise-btn); }
+:root[data-style="hip"] .choices button[aria-pressed="true"], :root[data-style="hip"] .begin { background: linear-gradient(135deg, #ff8a6b, var(--accent)); box-shadow: var(--raise-accent); }
+:root[data-style="hip"] .choices button:active { transform: translate(4px, 4px); box-shadow: var(--lit), 1px 1px 0 #1c1729, 4px 6px 8px rgba(0, 0, 0, .5); }
+:root[data-style="hip"] .choices button[aria-pressed="true"]:active, :root[data-style="hip"] .begin:active { transform: translate(4px, 4px);
+  box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .5), 1px 1px 0 #a8321a, 4px 6px 8px rgba(0, 0, 0, .5); }
+:root[data-style="hip"] .reveal code { background: #4b3f6e; box-shadow: 1px 1px 0 #231c38, 2px 2px 0 #231c38; }
+:root[data-style="hip"] .xl td.bar::after { box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .45), 1px 1px 0 #a8321a, 2px 2px 0 #a8321a, 3px 3px 0 #a8321a, 6px 8px 10px rgba(0, 0, 0, .5); }
+:root[data-style="hip"] .badge { box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .5), 1px 1px 0 #1d7a52, 2px 2px 0 #1d7a52, 3px 3px 0 #1d7a52, 8px 10px 14px rgba(0, 0, 0, .5); }
+:root[data-style="hip"] .dia rect, :root[data-style="hip"] .dia polygon { fill: #453c5e; filter: drop-shadow(2px 2px 0 #1c1729) drop-shadow(2px 2px 0 #1c1729) drop-shadow(8px 10px 8px rgba(0, 0, 0, .45)); }
+:root[data-style="hip"] .dia .alt rect { fill: var(--c2); filter: drop-shadow(2px 2px 0 #4a34b3) drop-shadow(2px 2px 0 #4a34b3) drop-shadow(8px 10px 8px rgba(0, 0, 0, .45)); }
+:root[data-style="hip"] .dia .ok rect { fill: #1f8f63; filter: drop-shadow(2px 2px 0 #125a3e) drop-shadow(2px 2px 0 #125a3e) drop-shadow(8px 10px 8px rgba(0, 0, 0, .45)); }
+:root[data-style="hip"] .wordart { filter: drop-shadow(2px 2px 0 #08060d) drop-shadow(2px 2px 0 #08060d) drop-shadow(2px 2px 0 #08060d) drop-shadow(12px 16px 18px rgba(0, 0, 0, .6)); }
+:root[data-style="hip"] .trend svg { filter: drop-shadow(2px 2px 0 rgba(0, 0, 0, .55)) drop-shadow(2px 2px 0 rgba(0, 0, 0, .55)) drop-shadow(8px 10px 10px rgba(0, 0, 0, .45)); }
+.reveal .controls { color: var(--accent); }
+.reveal .progress { color: var(--accent); }
+
+/* Pixel: square shapes, hard edges, stepped borders, and a layer of sprites that walk on a ground strip. */
+:root { --stars: none; --ground: none; }
+:root[data-style="pixel"] #stage { background-color: var(--bg); background-image: var(--stars); background-size: 256px 256px; image-rendering: pixelated; }
+:root[data-style="pixel"] .reveal { font-size: 33px; line-height: 1.12; }
+:root[data-style="pixel"] .reveal h2 { font-size: 25px; line-height: 1.6; border-bottom: 4px solid var(--accent); text-shadow: 4px 4px 0 #000; margin-bottom: 22px; }
+:root[data-style="pixel"] .reveal ul { list-style: none; padding-left: 0; gap: 14px; }
+:root[data-style="pixel"] .reveal li { padding-left: 1.1em; position: relative; }
+:root[data-style="pixel"] .reveal li::before { content: ">"; position: absolute; left: 0; color: var(--accent); }
+:root[data-style="pixel"] .reveal ul ul { gap: 8px; margin-top: 10px; }
+:root[data-style="pixel"] .reveal code { background: #000; color: #73eff7; border-radius: 0; padding: 0 8px; }
+:root[data-style="pixel"] .reveal a { color: #73eff7; }
+:root[data-style="pixel"] .chartbox, :root[data-style="pixel"] .xl, :root[data-style="pixel"] .dialog { background: var(--panel); border: 0; box-shadow: 0 -4px 0 0 #f4f4f4, 0 4px 0 0 #f4f4f4, -4px 0 0 0 #f4f4f4, 4px 0 0 0 #f4f4f4, 10px 12px 0 0 #000; }
+:root[data-style="pixel"] .chartbox { height: 340px; }
+:root[data-style="pixel"] .xl { font-size: 27px; }
+:root[data-style="pixel"] .xl th, :root[data-style="pixel"] .xl td { border: 2px solid var(--line); padding: 5px 12px; }
+:root[data-style="pixel"] .xl th { background: var(--line); color: var(--fg); }
+:root[data-style="pixel"] .xl tbody tr:nth-child(even) td { background: #223062; }
+:root[data-style="pixel"] .xl td.no { background: #b13e53 !important; color: #f4f4f4; }
+:root[data-style="pixel"] .xl td.yes { background: #38b764 !important; color: #1a1c2c; }
+:root[data-style="pixel"] .note { font-size: 22px; }
+:root[data-style="pixel"] .dialog .bar { background: var(--line); color: var(--fg); }
+:root[data-style="pixel"] .choices button, :root[data-style="pixel"] .begin { background: var(--panel); color: var(--fg); border: 0; box-shadow: 0 -4px 0 0 #f4f4f4, 0 4px 0 0 #f4f4f4, -4px 0 0 0 #f4f4f4, 4px 0 0 0 #f4f4f4, 8px 10px 0 0 #000; }
+:root[data-style="pixel"] .choices button[aria-pressed="true"], :root[data-style="pixel"] .begin { background: var(--accent); color: var(--accent-fg); font-weight: 400; }
+:root[data-style="pixel"] .choices button:active, :root[data-style="pixel"] .begin:active { transform: translate(4px, 4px); box-shadow: 0 -4px 0 0 #f4f4f4, 0 4px 0 0 #f4f4f4, -4px 0 0 0 #f4f4f4, 4px 0 0 0 #f4f4f4, 4px 6px 0 0 #000; }
+:root[data-style="pixel"] .dia rect, :root[data-style="pixel"] .dia polygon { fill: var(--panel); stroke: #f4f4f4; stroke-width: 4; shape-rendering: crispEdges; }
+:root[data-style="pixel"] .dia .alt rect { fill: #b13e53; stroke: #f4f4f4; }
+:root[data-style="pixel"] .dia .ok rect { fill: #257179; stroke: #f4f4f4; }
+:root[data-style="pixel"] .dia line, :root[data-style="pixel"] .dia polyline { stroke: #f4f4f4; stroke-width: 4; shape-rendering: crispEdges; }
+:root[data-style="pixel"] .dia text { font-size: 21px; }
+:root[data-style="pixel"] .dia text.s { font-size: 17px; fill: var(--fg); }
+:root[data-style="pixel"] .wordart { font-size: 96px !important; font-style: normal; letter-spacing: 0; transform: none; background: none;
+  color: var(--accent) !important; text-shadow: 8px 8px 0 #b13e53; filter: none; padding: 20px 0 10px; }
+:root[data-style="pixel"] .trend { display: none; }
+:root[data-style="pixel"] .badge { background: #38b764; color: #1a1c2c; font-size: 30px; padding: 2px 14px; box-shadow: 0 -4px 0 0 #f4f4f4, 0 4px 0 0 #f4f4f4, -4px 0 0 0 #f4f4f4, 4px 0 0 0 #f4f4f4, 8px 10px 0 0 #000; }
+.actors { position: absolute; left: 0; top: 0; width: 100%; height: 720px; pointer-events: none; }
+.actors .ground { position: absolute; left: -3000px; width: 7280px; top: 668px; height: 400px; background-color: #3e2731;
+  background-image: var(--ground); background-size: 64px 64px; background-repeat: repeat-x; image-rendering: pixelated; }
+.actor { position: absolute; left: 0; }
+.actor .hop, .actor .body { position: absolute; inset: 0; }
+.actor canvas { position: absolute; image-rendering: pixelated; }
+.belt { position: absolute; top: 644px; width: 300px; height: 24px; box-shadow: 0 -4px 0 #94b0c2, 0 4px 0 #1a1c2c;
+  background: repeating-linear-gradient(90deg, #566c86 0 12px, #333c57 12px 24px); animation: belt .4s steps(4) infinite; }
+@keyframes belt { to { background-position: 24px 0; } }
+/* The mascot: a collie puppy. The chooser shows one per style. */
+.dialog .head { display: flex; align-items: center; justify-content: space-between; height: 124px; }
+.mascot { position: relative; width: 132px; height: 120px; flex: none; }
+.choices button { display: flex; align-items: center; justify-content: center; gap: 12px; }
+.ico { position: relative; width: 44px; height: 40px; flex: none; }
+.mascot canvas, .ico canvas { position: absolute; inset: 0; image-rendering: pixelated; }
+.m1 { display: none; }
+body.f1 .m1 { display: block; }
+body.f1 .m0 { display: none; }
+.actor .bk { display: none; }
+.actor.barking .bk { display: block; }
+.actor.barking .fr0, .actor.barking .fr1 { display: none !important; }
+.actor .sitpose { display: none !important; }
+.actor.sitting .walkpose { display: none !important; }
+.actor.sitting .sitpose.fr0, body.f1 .actor.sitting .sitpose.fr1 { display: block !important; }
+.actor.sitting .sitpose.fr1, body.f1 .actor.sitting .sitpose.fr0 { display: none !important; }
+body .actor.sitting.barking .sitpose.fr0, body .actor.sitting.barking .sitpose.fr1 { display: none !important; }
+.codebox { position: absolute; left: 50%; bottom: calc(100% + 18px); background: #0b0c14; color: #73eff7; white-space: nowrap;
+  font-family: VT323, "Courier New", monospace; font-size: 28px; line-height: 1;
+  box-shadow: 0 -4px 0 0 #f4f4f4, 0 4px 0 0 #f4f4f4, -4px 0 0 0 #f4f4f4, 4px 0 0 0 #f4f4f4, 8px 10px 0 0 #000; }
+.codebox i { display: block; height: 14px; background: #566c86; position: relative; }
+.codebox i::before { content: ""; position: absolute; left: 6px; top: 4px; width: 6px; height: 6px; background: #e0434f;
+  box-shadow: 10px 0 0 #ffcd75, 20px 0 0 #38b764; }
+.codebox span { display: block; padding: 6px 14px 8px; }
+.actor .bubble canvas { position: static; display: inline-block; vertical-align: middle; margin: 0 3px; }
+.steplabel { position: absolute; top: 690px; text-align: center; font-family: "Press Start 2P", "Courier New", monospace;
+  font-size: 20px; line-height: 1; color: #ffcd75; text-shadow: 3px 3px 0 #000; }
+/* The tool buttons in the top right corner of the stage: back to the start, and full screen. */
+.tool { position: fixed; top: calc(var(--top) + 10px); right: 12px; z-index: 6; width: 38px; height: 38px; padding: 0;
+  display: grid; place-items: center; cursor: pointer; background: var(--panel); color: var(--fg); border: 2px solid var(--line); opacity: .75; }
+#reset { right: 62px; }
+.tool:hover, .tool:focus-visible { opacity: 1; outline: 3px solid var(--c4); outline-offset: 2px; }
+.tool svg { fill: currentColor; }
+.tool[hidden] { display: none; }
+:root[data-style="hip"] .tool { border: 0; border-radius: 12px; background: var(--surface); box-shadow: var(--raise-btn); }
+:root[data-style="pixel"] .tool { border: 0; box-shadow: 0 -4px 0 0 #f4f4f4, 0 4px 0 0 #f4f4f4, -4px 0 0 0 #f4f4f4, 4px 0 0 0 #f4f4f4, 6px 8px 0 0 #000; }
+.spark { position: absolute; width: 8px; height: 8px; }
+.actor .fr1 { display: none; }
+body.f1 .actor .fr1 { display: block; }
+body.f1 .actor .fr0 { display: none; }
+.actor .bubble, .actor .label { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap;
+  font-family: "Press Start 2P", "Courier New", monospace; line-height: 1; }
+.actor .bubble { bottom: calc(100% + 14px); background: #f4f4f4; color: #1a1c2c; font-size: 16px; padding: 8px 10px;
+  box-shadow: 0 -4px 0 0 #000, 0 4px 0 0 #000, -4px 0 0 0 #000, 4px 0 0 0 #000; }
+.actor .label { top: calc(100% + 10px); color: #f4f4f4; font-size: 11px; text-shadow: 2px 2px 0 #000; }
+</style>
+</head>
+<body>
+
+<div id="top" class="chrome" aria-hidden="true">
+  <div id="titlebar"><span>&#9638; AutoSave &#9679; Off</span><b>winslow_deck_FINAL_v7_final2.xlsx</b><span>&#8211; &#9633; &#10005;</span></div>
+  <div id="ribbon"><span>File</span><span class="on">Home</span><span>Insert</span><span>Page Layout</span><span>Formulas</span>
+    <span>Data</span><span>Review</span><span>View</span><span>Synergy</span></div>
+  <div id="fx"><span id="cell">A1</span><span><i>fx</i></span><span id="formula"></span></div>
+</div>
+
+<div id="stage">
+<div class="reveal"><div class="slides">
+
+<section data-tab="Style" data-title="Choose a style">
+  <div class="dialog">
+    <div class="bar">Select Presentation Style</div>
+    <div class="body">
+      <div class="head"><h1>Winslow</h1><div class="mascot" id="mascot"></div></div>
+      <div class="choices" role="group" aria-label="Style">
+        <button type="button" data-set="corporate"><span class="ico"></span>Corporate</button>
+        <button type="button" data-set="hip"><span class="ico"></span>Hip</button>
+        <button type="button" data-set="pixel"><span class="ico"></span>Pixel</button>
+      </div>
+      <button type="button" class="begin" id="begin">Begin</button>
+    </div>
+  </div>
+</section>
+
+<section data-tab="Title" data-title="Winslow">
+  <h1 class="wordart">Winslow</h1>
+  <p class="sub">A workflow engine for work that agents do.</p>
+  <table class="xl" style="width:560px">
+    <thead><tr><th>Item</th><th>Value</th></tr></thead>
+    <tbody><tr><td>License</td><td>MIT</td></tr><tr><td>Language</td><td>Python 3.12 and later</td></tr>
+    <tr><td>Slides</td><td>11</td></tr></tbody>
+  </table>
+</section>
+
+<section data-tab="Problem" data-title="The problem" data-chart="growth">
+  <h2>The problem</h2>
+  <div class="cols">
+    <ul>
+      <li>An agent that drives a workflow sends its whole context again on every step.</li>
+      <li>Claude Code docs: "Claude Code sends your full conversation with every request."</li>
+      <li>OpenAI docs: "all previous input tokens for responses in the chain are billed as input tokens."</li>
+    </ul>
+    <figure class="viz">
+      <div class="chartbox"><canvas></canvas></div>
+      <div class="trend up"><svg viewBox="0 0 190 120"><path d="M3.8 96.1 L135.8 26.1 L129.9 15 L184.2 10.6 L150.1 53 L144.2 41.9 L12.2 111.9 Z"/></svg></div>
+      <p class="note">Illustration: each step adds one unit of context, and sends all of it again.</p>
+    </figure>
+  </div>
+</section>
+
+<section data-tab="Size" data-title="The size of the problem" data-chart="multiples">
+  <h2>The size of the problem</h2>
+  <div class="cols">
+    <ul>
+      <li>Anthropic: agents use about 4× the tokens of a chat, multi-agent systems about 15×.</li>
+      <li>Claude Code docs: agent teams use "approximately 7x more tokens than standard sessions".</li>
+      <li>Claude Code docs: "Token costs scale with context size: the more context Claude processes, the more tokens
+        you use."</li>
+    </ul>
+    <figure class="viz">
+      <div class="chartbox"><canvas></canvas></div>
+      <div class="trend up"><svg viewBox="0 0 190 120"><path d="M3.8 96.1 L135.8 26.1 L129.9 15 L184.2 10.6 L150.1 53 L144.2 41.9 L12.2 111.9 Z"/></svg></div>
+      <p class="note">Sources: Anthropic engineering blog, Claude Code docs. The two baselines differ.</p>
+    </figure>
+  </div>
+</section>
+
+<section data-tab="Tokens" data-title="Where the tokens go">
+  <h2>Where the tokens go</h2>
+  <div class="cols">
+    <ul>
+      <li>An overseer agent decides the order, tracks what is done, reads every report and retries.</li>
+      <li>That work is deterministic. Code can do it for no tokens.</li>
+      <li>A larger context also lowers quality: "As token count grows, accuracy and recall degrade."</li>
+    </ul>
+    <figure class="viz">
+      <table class="xl">
+        <thead><tr><th>Duty of the overseer</th><th>Needs judgment?</th></tr></thead>
+        <tbody>
+          <tr><td>Decide the order</td><td class="no">NO</td></tr>
+          <tr><td>Track what is done</td><td class="no">NO</td></tr>
+          <tr><td>Read every report</td><td class="no">NO</td></tr>
+          <tr><td>Retry</td><td class="no">NO</td></tr>
+        </tbody>
+      </table>
+    </figure>
+  </div>
+</section>
+
+<section data-tab="Approach" data-title="The approach">
+  <h2>The approach</h2>
+  <div class="cols">
+    <ul>
+      <li>Code owns the order and the state of the work. The agent does the part that needs judgment.</li>
+      <li>Anthropic names this a workflow: "LLMs and tools are orchestrated through predefined code paths."</li>
+      <li>OpenAI: "reserving model tokens for judgment and reducing cost, latency, and context rot."</li>
+    </ul>
+    <figure class="viz">
+      <table class="xl">
+        <thead><tr><th>Responsibility</th><th>Code</th><th>Agent</th></tr></thead>
+        <tbody>
+          <tr><td>The order of the work</td><td class="yes">&#10003;</td><td></td></tr>
+          <tr><td>The state of the work</td><td class="yes">&#10003;</td><td></td></tr>
+          <tr><td>The part that needs judgment</td><td></td><td class="yes">&#10003;</td></tr>
+        </tbody>
+      </table>
+    </figure>
+  </div>
+</section>
+
+<section data-tab="Winslow" data-title="Winslow">
+  <h2>Winslow</h2>
+  <div class="cols">
+    <ul>
+      <li>An open source Python framework that runs work as a graph of small tasks.</li>
+      <li><code>check()</code> reports whether the work is already done. Winslow calls it first.</li>
+      <li>When the work is not done, a task takes one of two paths:
+        <ul>
+          <li><code>run()</code>: code does the work.</li>
+          <li><code>require_action()</code>: an agent or a person does the work, from a reason of one line.</li>
+        </ul>
+      </li>
+    </ul>
+    <figure class="viz">
+      <svg class="dia" viewBox="0 0 400 300" role="img" aria-label="check first, then run or require_action">
+        <g><rect x="140" y="8" width="120" height="40"/><text class="m" x="200" y="33">check()</text></g>
+        <g><line x1="200" y1="48" x2="200" y2="74"/><polygon points="200,74 250,108 200,142 150,108"/>
+          <text x="200" y="113">done?</text></g>
+        <g class="ok"><line x1="250" y1="108" x2="296" y2="108"/><rect x="296" y="88" width="96" height="40"/>
+          <text x="344" y="113">complete</text><text class="s" x="272" y="100">yes</text></g>
+        <g><polyline points="200,142 200,168 95,168 95,196"/><rect x="20" y="196" width="150" height="70"/>
+          <text class="m" x="95" y="226">run()</text><text class="s" x="95" y="248">code does the work</text>
+          <text class="s" x="212" y="160">no</text></g>
+        <g class="alt"><polyline points="200,168 300,168 300,196"/><rect x="212" y="196" width="176" height="70"/>
+          <text class="m" x="300" y="226">require_action()</text><text class="s" x="300" y="248">an agent or a person</text></g>
+      </svg>
+    </figure>
+  </div>
+</section>
+
+<section data-tab="Order" data-title="You declare dependencies, Winslow derives the order">
+  <h2>You declare dependencies, Winslow derives the order</h2>
+  <div class="cols wide">
+    <ul>
+      <li>A task names the tasks it depends on. It does not name a position in the flow.</li>
+      <li>Winslow builds the graph, derives the execution order and detects a cycle before any task runs.</li>
+    </ul>
+    <figure class="viz">
+      <table class="xl gantt">
+        <thead><tr><th>Task</th><th>Depends on</th><th class="n">1</th><th class="n">2</th><th class="n">3</th><th class="n">4</th></tr></thead>
+        <tbody>
+          <tr><td>fetch_sources</td><td></td><td class="bar"></td><td></td><td></td><td></td></tr>
+          <tr><td>write_chapter</td><td>fetch_sources</td><td></td><td class="bar"></td><td></td><td></td></tr>
+          <tr><td>find_images</td><td>write_chapter</td><td></td><td></td><td class="bar"></td><td></td></tr>
+          <tr><td>check_facts</td><td>write_chapter</td><td></td><td></td><td class="bar"></td><td></td></tr>
+          <tr><td>publish</td><td>find_images, check_facts</td><td></td><td></td><td></td><td class="bar"></td></tr>
+        </tbody>
+      </table>
+      <p class="note">You write the first two columns. Winslow derives the rest.</p>
+    </figure>
+  </div>
+</section>
+
+<section data-tab="Reviews" data-title="Built-in support for produce and review rounds between agents">
+  <h2>Built-in support for produce and review rounds between agents</h2>
+  <div class="cols">
+    <ul>
+      <li>An agent that produces work is a <code>Producer</code> task. An agent that audits it is a
+        <code>Reviewer</code> task.</li>
+      <li>A reviewer can review the output of one or more agents. Example: one reviewer checks the cohesion between
+        the sections of a story that several agents wrote.</li>
+      <li>A producer can have several reviewers. Example: one for facts and one for style.</li>
+    </ul>
+    <figure class="viz">
+      <svg class="dia" viewBox="0 0 400 280" role="img" aria-label="two reviewers, each reviews two producers">
+        <g><line x1="100" y1="64" x2="100" y2="206"/><line x1="100" y1="64" x2="300" y2="206"/>
+          <line x1="300" y1="64" x2="100" y2="206"/><line x1="300" y1="64" x2="300" y2="206"/></g>
+        <g class="alt"><rect x="20" y="10" width="160" height="54"/><text class="m" x="100" y="33">Reviewer</text>
+          <text class="s" x="100" y="52">facts</text></g>
+        <g class="alt"><rect x="220" y="10" width="160" height="54"/><text class="m" x="300" y="33">Reviewer</text>
+          <text class="s" x="300" y="52">style</text></g>
+        <g><rect x="20" y="206" width="160" height="54"/><text class="m" x="100" y="229">Producer</text>
+          <text class="s" x="100" y="248">section 1</text></g>
+        <g><rect x="220" y="206" width="160" height="54"/><text class="m" x="300" y="229">Producer</text>
+          <text class="s" x="300" y="248">section 2</text></g>
+      </svg>
+    </figure>
+  </div>
+</section>
+
+<section data-tab="Engine" data-title="Agents and people share one engine">
+  <h2>Agents and people share one engine</h2>
+  <div class="cols">
+    <ul>
+      <li><code>winslow serve</code> opens the sessions over MCP and websocket.</li>
+      <li>You can watch how the agents proceed through the workflow in real time.</li>
+      <li>Headless mode is supported for CI and cron jobs.</li>
+    </ul>
+    <figure class="viz">
+      <table class="xl">
+        <thead><tr><th>Interface</th><th>Used by</th></tr></thead>
+        <tbody>
+          <tr><td>MCP</td><td>Agents</td></tr>
+          <tr><td>Websocket</td><td>Terminal and web UI</td></tr>
+          <tr><td>Headless mode</td><td>CI and cron jobs</td></tr>
+        </tbody>
+      </table>
+    </figure>
+  </div>
+</section>
+
+<section data-tab="Example" data-title="A real workflow: Open History Book" data-chart="cost">
+  <h2>A real workflow: Open History Book</h2>
+  <div class="cols">
+    <ul>
+      <li><a href="https://openhistorybook.org" target="_blank" rel="noopener">openhistorybook.org</a> builds
+        illustrated history stories with Claude Code agents.</li>
+      <li>Before the migration to Winslow, the Joan of Arc story cost about $500 in tokens.</li>
+      <li>After the migration, a similar story, Garibaldi, cost about $250.</li>
+      <li><a href="https://github.com/openbooknetwork/history/tree/main/workflows" target="_blank"
+        rel="noopener">The workflow on GitHub</a></li>
+    </ul>
+    <figure class="viz">
+      <div class="chartbox"><canvas></canvas></div>
+      <div class="trend down"><svg viewBox="0 0 190 120"><path d="M3.8 96.1 L135.8 26.1 L129.9 15 L184.2 10.6 L150.1 53 L144.2 41.9 L12.2 111.9 Z"/></svg></div>
+      <div class="badge">about &minus;50%</div>
+    </figure>
+  </div>
+</section>
+
+<section data-tab="Start" data-title="Start">
+  <h2>Start</h2>
+  <div class="cols">
+    <ul>
+      <li><code>pip install "winslow[mcp]"</code></li>
+      <li><code>uv add "winslow[mcp]"</code></li>
+      <li>Point your coding agent to
+        <a href="https://winslow-workflow.org/agent-guide/" target="_blank" rel="noopener">winslow-workflow.org/agent-guide</a></li>
+      <li>Docs: <a href="https://winslow-workflow.org" target="_blank" rel="noopener">winslow-workflow.org</a></li>
+      <li>Source: <a href="https://github.com/winslow-workflow/winslow" target="_blank" rel="noopener">github.com/winslow-workflow/winslow</a></li>
+    </ul>
+    <figure class="viz">
+      <table class="xl">
+        <thead><tr><th>Action item</th><th>Owner</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td>Install Winslow</td><td>You</td><td class="no">OPEN</td></tr>
+          <tr><td>Give the guide to your agent</td><td>You</td><td class="no">OPEN</td></tr>
+        </tbody>
+      </table>
+    </figure>
+  </div>
+</section>
+
+</div></div>
+</div>
+
+<button type="button" id="reset" class="tool" aria-label="Back to the start" title="Back to the start">
+  <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M8 3a5 5 0 1 1-4.6 3H1.3A7 7 0 1 0 8 1V0L4.5 2.5 8 5z"/></svg>
+</button>
+<button type="button" id="fullscreen" class="tool" aria-label="Full screen" title="Full screen (F)">
+  <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path d="M1 6V1h5v2H3v3zM10 1h5v5h-2V3h-3zM15 10v5h-5v-2h3v-3zM6 15H1v-5h2v3h3z"/></svg>
+</button>
+
+<div id="bottom" class="chrome">
+  <div class="tabs" id="tabs"></div>
+  <div id="status" aria-hidden="true"><span>Ready</span><span class="sp"></span><span id="count"></span><span>&#8722; &#9632;&#9632;&#9632;&#9632; + 100%</span></div>
+</div>
+
+<script src="vendor/reveal.js"></script>
+<script src="vendor/gsap.min.js"></script>
+<script src="vendor/chart.umd.min.js"></script>
+<script>
+const root = document.documentElement
+const sections = [...document.querySelectorAll('.slides > section')]
+const token = name => getComputedStyle(root).getPropertyValue(name).trim()
+const TRANSITIONS = { corporate: 'convex', hip: 'fade', pixel: 'none' }
+
+// The value of each bar, drawn above it.
+const valueLabels = {
+  id: 'valueLabels',
+  afterDatasetsDraw(chart, _args, options) {
+    if (!options.format) return
+    const { ctx } = chart
+    ctx.save()
+    ctx.font = `700 ${root.dataset.style === 'pixel' ? 24 : 18}px ${token('--font')}`
+    ctx.fillStyle = token('--fg')
+    ctx.textAlign = 'center'
+    chart.getDatasetMeta(0).data.forEach((bar, i) =>
+      ctx.fillText(options.format(chart.data.datasets[0].data[i]), bar.x, bar.y - 8))
+    ctx.restore()
+  },
+}
+
+const CHARTS = {
+  growth: () => ({
+    type: 'bar',
+    title: 'Context sent on each step',
+    labels: [1, 2, 3, 4, 5, 6, 7, 8].map(n => `Step ${n}`),
+    data: [1, 2, 3, 4, 5, 6, 7, 8],
+    colors: [token('--c1')],
+    max: 9,
+    tick: v => v,
+    format: null,
+  }),
+  multiples: () => ({
+    type: 'bar',
+    title: 'Tokens, as a multiple of the baseline',
+    labels: ['Chat', 'Agent', 'Agent team', 'Multi-agent'],
+    data: [1, 4, 7, 15],
+    colors: [token('--c3'), token('--c1'), token('--c2'), token('--up')],
+    max: 18,
+    tick: v => `${v}×`,
+    format: v => `${v}×`,
+  }),
+  cost: () => ({
+    type: 'bar',
+    title: 'Token cost of one story (USD, approximate)',
+    labels: ['Joan of Arc (before)', 'Garibaldi (after)'],
+    data: [500, 250],
+    colors: [token('--c3'), token('--down')],
+    max: 600,
+    tick: v => `$${v}`,
+    format: v => `$${v}`,
+  }),
+}
+
+let chart = null
+
+function drawChart(section) {
+  chart?.destroy()
+  chart = null
+  const spec = CHARTS[section.dataset.chart]?.()
+  if (!spec) return
+  const font = { family: token('--font'), size: 16 }
+  const hip = root.dataset.style === 'hip'
+  const pixel = root.dataset.style === 'pixel'
+  if (pixel) font.size = 22
+  chart = new Chart(section.querySelector('canvas'), {
+    type: spec.type,
+    data: { labels: spec.labels, datasets: [{ data: spec.data, backgroundColor: spec.colors, borderColor: token('--fg'), borderWidth: hip ? 0 : pixel ? 4 : 1, borderRadius: hip ? 16 : 0, borderSkipped: false }] },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: { duration: 1200, easing: hip ? 'easeOutQuart' : pixel ? 'linear' : 'easeOutBounce' },
+      plugins: {
+        legend: { display: false },
+        tooltip: { enabled: false },
+        title: { display: true, text: spec.title, color: token('--fg'), font: { ...font, size: 20, weight: 700 } },
+        valueLabels: { format: spec.format },
+      },
+      scales: {
+        x: { ticks: { color: token('--fg'), font }, grid: { display: false } },
+        y: { beginAtZero: true, max: spec.max, ticks: { color: token('--muted'), font, callback: spec.tick }, grid: { color: token('--line') } },
+      },
+    },
+    plugins: [valueLabels],
+  })
+}
+
+function animate(section) {
+  gsap.killTweensOf('.trend, .badge, .dia g, .xl tbody tr, .wordart')
+  const all = selector => [...section.querySelectorAll(selector)]
+  const trend = all('.trend')
+  if (trend.length) {
+    gsap.fromTo(trend, { scale: 0, rotation: -25, transformOrigin: '0% 100%' },
+      { scale: 1, rotation: 0, duration: 0.9, delay: 1, ease: 'back.out(2.2)' })
+    gsap.to(trend, { y: -8, duration: 0.6, delay: 1.9, repeat: -1, yoyo: true, ease: 'sine.inOut' })
+  }
+  if (all('.badge').length) gsap.fromTo(all('.badge'), { scale: 0 }, { scale: 1, duration: 0.5, delay: 1.7, ease: 'back.out(3)' })
+  if (all('.dia g').length) gsap.fromTo(all('.dia g'), { opacity: 0, y: -14 }, { opacity: 1, y: 0, duration: 0.4, stagger: 0.25, delay: 0.3 })
+  if (all('.xl tbody tr').length) gsap.fromTo(all('.xl tbody tr'), { opacity: 0, x: 40 }, { opacity: 1, x: 0, duration: 0.35, stagger: 0.15, delay: 0.3 })
+  if (all('.wordart').length) gsap.fromTo(all('.wordart'), { rotationY: 360, scale: 0.2 }, { rotationY: 0, scale: 1, duration: 1.4, ease: 'elastic.out(1, 0.5)' })
+}
+
+// Pixel sprites. Each row is a string of palette keys, and a dot is an empty pixel.
+const PALETTE = { k: '#1a1c2c', w: '#f4f4f4', g: '#94b0c2', d: '#566c86', b: '#41a6f6', n: '#3b5dc9', r: '#b13e53',
+  R: '#e0434f', o: '#ef7d57', y: '#ffcd75', G: '#38b764', t: '#257179', s: '#f2c9a0', h: '#7a4a2a', a: '#c8894f', c: '#73eff7', B: '#566c86', W: '#f4f4f4', p: '#f29ca3', m: '#d4848f', e: '#ffe9b8', C: '#e0434f', D: '#b13e53',
+  V: '#7c5cff', v: '#5a3fd6' }
+const SCALE = 6
+const GROUND = 668
+
+const legs = c => [
+  [`...${c}${c}..${c}${c}...`, `..${c}${c}....${c}${c}..`],
+  [`....${c}${c}${c}${c}....`, `....${c}${c}.${c}${c}...`],
+]
+const figure = (top, c) => legs(c).map(pair => [...top, ...pair])
+const ROBOT = ['.....y......', '.....g......', '..gggggggg..', '..gwwwwwwg..', '..gwkwwkwg..', '..gwwwwwwg..',
+  '..gwwrrwwg..', '..gggggggg..', '...bbbbbb...', '.gbbbybbbbg.', '.gbbbbbbbbg.', '...bbbbbb...']
+const flag = (c1, c2, c3) => [0, 1].map(wave => Array.from({ length: 17 }, (_, row) => {
+  const cloth = (from, to, c) => (row >= from && row <= to ? c.repeat(3) : '...')
+  return (row ? 'h' : 'y') + cloth(1, 6, c1) + cloth(1, 6, c2) + cloth(1 + wave, 6 + wave, c3)
+}))
+
+const SPRITES = {
+  robot: figure(ROBOT, 'd'),
+  overseer: figure(['..y..yy..y..', '..yyyyyyyy..', ...ROBOT.slice(2, 9), '.gbbbrrbbbg.', '.gbbbbrbbbg.', ROBOT[11]], 'd'),
+  person: figure(['....hhhh....', '...hhhhhh...', '...hssssh...', '...skssks...', '...ssssss...', '....srrs....',
+    '...GGGGGG...', '..sGGGGGGs..', '..sGGGGGGs..', '...GGGGGG...', '...nnnnnn...', '...nnnnnn...'], 'n'),
+  joan: figure(['....hhhh....', '...hhhhhh...', '..hhsssshh..', '..hskssksh..', '..hssssssh..', '....srrs....',
+    '...gggggg...', '..gggwwggg..', '..gggyyggg..', '.sggggggggs.', '...gggggg...', '...gddddg...'], 'd'),
+  garibaldi: figure(['...nnnnnn...', '..nnnnnnnn..', '...ssssss...', '...skssks...', '...swwwws...', '...wwwwww...',
+    '....wwww....', '...RRRRRR...', '.sRRRRRRRRs.', '.sRRRyyRRRs.', '...RRRRRR...', '...RRRRRR...'], 'g'),
+  france: flag('n', 'w', 'R'),
+  italy: flag('G', 'w', 'R'),
+  sack: Array(2).fill(['....hh....', '...haah...', '..haaaah..', '.haaaaaah.', 'haayyyaaah', 'haayaaaaah', 'haayyyaaah',
+    'haaaayaaah', 'haayyyaaah', '.hhhhhhhh.']),
+  bulbOff: Array(2).fill(['...........', '...........', '....ggg....', '...ggggg...', '..ggggggg..', '..ggggggg..', '...ggggg...',
+    '....ggg....', '....ddd....', '....ddd....']),
+  bulbOn: Array(2).fill(['..y..y..y..', '...........', '....yyy....', '...yywyy...', 'y.yywyyyy.y', '..yyyyyyy..', '...yyyyy...',
+    '....yyy....', '....ddd....', '....ddd....']),
+  // An open book, seen from the front: two cream pages with lines of text, the stack of pages below them, and the
+  // cover around them with the spine in the middle. C is the cover and D is its dark shade (see bookColors).
+  book: Array(2).fill(['.eeee.eeee.', 'CeeeeCeeeeC', 'CeaaeCeaaeC', 'CeeeeCeeeeC', 'CeaaeCeaaeC', 'CaaaaCaaaaC', 'CCCCCDCCCCC',
+    '....DDD....']),
+  tower: Array(2).fill(Array.from({ length: 30 }, (_, row) => (row < 2 ? 'g'.repeat(16)
+    : `..${row % 4 === 1 ? 'k'.repeat(12) : row % 8 < 4 ? 'dddkdddddkdd' : 'dkdddddkdddd'}..`))),
+  gear: [['....gg....', '.g.gggg.g.', '..gggggg..', '.gggkkggg.', 'gggk..kggg', 'gggk..kggg', '.gggkkggg.', '..gggggg..',
+    '.g.gggg.g.', '....gg....'], ['..g....g..', '...gggg...', 'g.gggggg.g', '.gggkkggg.', '.ggk..kgg.', '.ggk..kgg.',
+    '.gggkkggg.', 'g.gggggg.g', '...gggg...', '..g....g..']],
+  coin: [['.yyyy.', 'yyyyyy', 'yywwyy', 'yyyyyy', 'yyyyyy', '.yyyy.'], ['..yy..', '..yy..', '..yw..', '..yy..', '..yy..', '..yy..']],
+}
+
+function drawSprite(rows, swap, scale = SCALE) {
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(...rows.map(row => row.length))
+  canvas.height = rows.length
+  const ctx = canvas.getContext('2d')
+  rows.forEach((row, y) => [...row].forEach((key, x) => {
+    const color = PALETTE[swap?.[key] ?? key]
+    if (!color) return
+    ctx.fillStyle = color
+    ctx.fillRect(x, y, 1, 1)
+  }))
+  canvas.style.width = `${canvas.width * scale}px`
+  canvas.style.height = `${canvas.height * scale}px`
+  return canvas
+}
+
+const tile = (size, paint) => {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  paint(canvas.getContext('2d'))
+  return `url(${canvas.toDataURL()})`
+}
+root.style.setProperty('--stars', tile(64, ctx => [[5, 7, 'w'], [22, 40, 'g'], [41, 12, 'c'], [58, 30, 'w'], [13, 55, 'd'],
+  [34, 26, 'd'], [50, 52, 'g'], [29, 3, 'd']].forEach(([x, y, key]) => { ctx.fillStyle = PALETTE[key]; ctx.fillRect(x, y, 1, 1) })))
+root.style.setProperty('--ground', tile(16, ctx => {
+  ctx.fillStyle = '#3e2731'; ctx.fillRect(0, 0, 16, 16)
+  ctx.fillStyle = PALETTE.G; ctx.fillRect(0, 0, 16, 2)
+  ctx.fillStyle = PALETTE.t; ctx.fillRect(0, 2, 16, 1)
+  ;[[2, 3], [9, 3], [13, 4], [5, 4]].forEach(([x, y]) => ctx.fillRect(x, y, 1, 1))
+  ctx.fillStyle = '#5d3a44'
+  ;[[3, 8], [11, 6], [7, 12], [14, 10]].forEach(([x, y]) => ctx.fillRect(x, y, 2, 1))
+}))
+setInterval(() => document.body.classList.toggle('f1'), 220)
+
+// The cover colours of a book, as a palette swap: [cover, dark shade]. bookColors() gives one pair at random, and
+// bookColorSet(n) gives n different pairs.
+const COVERS = [['R', 'r'], ['b', 'n'], ['G', 't'], ['o', 'h'], ['V', 'v'], ['y', 'a']]
+const cover = ([C, D]) => ({ C, D })
+const bookColors = () => cover(COVERS[Math.floor(Math.random() * COVERS.length)])
+const bookColorSet = count => [...COVERS].sort(() => Math.random() - 0.5).slice(0, count).map(cover)
+
+// One actor: parts are [sprite, dx, dy] in sprite pixels, and the first part sets the size.
+const reveal = (target, on) => gsap.set(target, { autoAlpha: on ? 1 : 0 })
+
+// The thoughts of an agent that holds a book: its "?" bubble, a bulb that is off and a bulb that is on, all hidden.
+function makeMind(layer, actor, x) {
+  const bulb = name => layer.appendChild(makeActor({ parts: [[name]], mode: 'still', x: x + 3, lift: 98 }))
+  const mind = { ask: actor.querySelector('.bubble'), off: bulb('bulbOff'), on: bulb('bulbOn') }
+  reveal(Object.values(mind), 0)
+  return mind
+}
+
+// The walking puppy, with a sitting pose and a bark for when it stops. The sitting pose and the bark are four pixels
+// in, so the head stays where it was. Extra parts, such as a book in its mouth, are returned as carried.
+function makeCourier(layer, spec) {
+  const actor = layer.appendChild(makeActor({ mode: 'still', label: 'WINSLOW', ...spec, parts: [['pup'], ...(spec.parts ?? [])] }))
+  const body = actor.querySelector('.body')
+  const [stand, stride, ...carried] = body.querySelectorAll('canvas')
+  ;[stand, stride].forEach(canvas => canvas.classList.add('walkpose'))
+  SPRITES.pupsit.forEach((rows, frame) => {
+    const canvas = drawSprite(rows)
+    canvas.className = `sitpose fr${frame}`
+    canvas.style.left = `${4 * SCALE}px`
+    body.append(canvas)
+  })
+  return { actor, carried, bark: addBark(actor, body, { bubble: false, auto: false, dx: 4 }),
+    sit: on => actor.classList.toggle('sitting', on), face: direction => { body.style.transform = `scaleX(${direction})` } }
+}
+
+// The agent thinks: a question mark, then the bulb that is off, then the bulb goes on with a small pop.
+const think = mind => gsap.timeline()
+  .call(() => reveal(mind.ask, 1)).to({}, { duration: 1.1 })
+  .call(() => { reveal(mind.ask, 0); reveal(mind.off, 1) }).to({}, { duration: 0.4 })
+  .call(() => { reveal(mind.off, 0); reveal(mind.on, 1) })
+  .fromTo(mind.on, { scale: 0.6 }, { scale: 1, duration: 0.25, ease: 'back.out(3)' })
+  .to({}, { duration: 0.8 })
+  .call(() => reveal(mind.on, 0))
+
+const carrier = { parts: [['robot'], ['sack', -8, -3]] }
+const stack = (x, count) => Array.from({ length: count }, (_, i) => ({ parts: [['coin']], mode: 'idle', x, lift: i * 34, delay: i * 0.12 }))
+const SCENES = {
+  Style: [{ parts: [['robot']], mode: 'walk', x: 200, to: 1120, dur: 9 }, { parts: [['pup']], mode: 'walk', x: -20, to: 900, dur: 9 }],
+  Title: [{ parts: [['pupsit']], bark: true, mode: 'idle', x: 1040, label: 'WINSLOW' }, { parts: [['robot']], mode: 'walk', x: 80, to: 860, dur: 7 }],
+  Problem: [{ ...carrier, mode: 'walk', x: 80, to: 980, dur: 16, label: 'AGENT', bubble: 'CONTEXT' },
+    { parts: [['pupsit']], bark: true, mode: 'idle', x: 1140 },
+    ...[320, 620, 920].map((x, i) => ({ parts: [['coin']], mode: 'float', x, delay: i * 0.7 }))],
+  Size: [...[0, 1, 2, 3, 4].map(i => ({ ...carrier, mode: 'run', dur: 7, delay: i * 0.55, swap: i % 2 ? { b: 'o' } : null })),
+    { parts: [['pup']], mode: 'run', dur: 7, delay: 3.1 }],
+  Tokens: [{ parts: [['overseer']], mode: 'walk', x: 200, to: 900, dur: 4.5, label: 'OVERSEER', bubble: '?!' },
+    { parts: [['pupsit']], bark: true, mode: 'idle', x: 1100 }],
+  // Books fall on each worker, who puts them on a belt. Winslow takes one every 0.6 s. The overseer takes one
+  // every 1.5 s and rests after three.
+  Approach: layer => {
+    const add = spec => layer.appendChild(makeActor(spec))
+    const DROP = 250
+    const station = ({ parts, x, label, period, stamina }) => {
+      const worker = add({ parts, mode: 'still', x, label, bubble: stamina ? 'PHEW' : null })
+      const hop = worker.querySelector('.hop')
+      const head = parseFloat(worker.style.height) + 6
+      const width = parseFloat(worker.style.width)
+      const start = x + width + 12
+      const belt = document.createElement('div')
+      belt.className = 'belt'
+      belt.style.left = `${start}px`
+      layer.appendChild(belt)
+      const one = () => {
+        const book = add({ parts: [['book']], mode: 'still', x: x + width / 2 - 33, lift: DROP, swap: bookColors() })
+        gsap.timeline()
+          .to(book, { y: DROP - head, duration: period * 0.35, ease: 'power1.in' })
+          .to(hop, { y: -8, duration: 0.08, repeat: 1, yoyo: true, ease: 'steps(1)' })
+          .to(book, { x: start + 16, y: DROP - 24, duration: period * 0.25, ease: 'power1.inOut' })
+          .to(book, { x: start + 246, duration: 1.6, ease: 'none' })
+          .to(book, { autoAlpha: 0, duration: 0.2, onComplete: () => book.remove() })
+      }
+      const loop = gsap.timeline({ repeat: -1 })
+      if (!stamina) return loop.call(one, null, 0).to({}, { duration: period })
+      const bubble = worker.querySelector('.bubble')
+      const rest = stamina * period
+      gsap.set(bubble, { autoAlpha: 0 })
+      Array.from({ length: stamina }, (_, i) => loop.call(one, null, i * period))
+      return loop.set(bubble, { autoAlpha: 1 }, rest)
+        .to(hop, { scaleY: 0.86, transformOrigin: '50% 100%', duration: 0.3 }, rest)
+        .to(hop, { scaleY: 0.92, duration: 0.5, repeat: 3, yoyo: true, ease: 'sine.inOut' }, rest + 0.3)
+        .to(hop, { scaleY: 1, duration: 0.3 }, rest + 2.6)
+        .set(bubble, { autoAlpha: 0 }, rest + 2.9)
+        .to({}, { duration: 0.3 }, rest + 2.9)
+    }
+    return gsap.timeline()
+      .add(station({ parts: [['pupsit']], x: 170, label: 'WINSLOW', period: 0.6 }), 0)
+      .add(station({ parts: [['overseer']], x: 760, label: 'OVERSEER', period: 1.5, stamina: 3 }), 0)
+  },
+  // Winslow walks to the agent, the person and the gear in turn. At each one it sits and barks, and that one then thinks.
+  Winslow: layer => {
+    const add = spec => layer.appendChild(makeActor(spec))
+    const { actor: pup, bark, sit, face } = makeCourier(layer, { x: 20 })
+    // The call that Winslow makes shows in a small program window above its head, then fades.
+    const box = document.createElement('div')
+    box.className = 'codebox'
+    box.innerHTML = '<i></i><span></span>'
+    pup.append(box)
+    gsap.set(box, { autoAlpha: 0, xPercent: -50, transformOrigin: '50% 100%' })
+    const announce = text => {
+      box.querySelector('span').textContent = text
+      gsap.timeline().fromTo(box, { autoAlpha: 1, scale: 0.5 }, { scale: 1, duration: 0.2, ease: 'back.out(3)' })
+        .to(box, { autoAlpha: 0, duration: 0.5 }, '+=0.8')
+    }
+    const timeline = gsap.timeline({ repeat: -1 })
+    const SPEED = 170
+    let from = 20
+    ;[{ parts: [['robot']], x: 300, label: 'AGENT', mode: 'idle', call: 'require_action()' },
+      { parts: [['person']], x: 620, label: 'YOU', mode: 'idle', call: 'require_action()' },
+      { parts: [['gear']], x: 940, label: 'CODE', mode: 'still', call: 'run()' }].forEach(spec => {
+      const target = add({ ...spec, bubble: '?', face: -1 })
+      const mind = makeMind(layer, target, spec.x)
+      const stop = spec.x - 150
+      timeline.to(pup, { x: stop, duration: (stop - from) / SPEED, ease: 'none' })
+        .call(() => sit(true)).to({}, { duration: 0.3 })
+        .call(() => { bark(); announce(spec.call) }).to({}, { duration: 0.5 })
+        .call(() => { if (target.isConnected) think(mind) }).to({}, { duration: 0.9 })
+        .call(() => sit(false))
+      from = stop
+    })
+    return timeline.call(() => face(-1)).to(pup, { x: 20, duration: (from - 20) / SPEED, ease: 'none' }).call(() => face(1))
+  },
+  // Four agents drop in and each one names the agents it depends on. Winslow then calls them one by one, and they
+  // walk to the place that their dependencies give them: red in step 1, blue and yellow in step 2, green in step 3.
+  Order: layer => {
+    const add = spec => layer.appendChild(makeActor(spec))
+    const AGENTS = [{ name: 'red', swap: { b: 'R' }, deps: [], step: 0, x: 860 }, { name: 'blue', swap: null, deps: ['red'], step: 1, x: 980 },
+      { name: 'yellow', swap: { b: 'y' }, deps: ['red'], step: 1, x: 1056 }, { name: 'green', swap: { b: 'G' }, deps: ['blue'], step: 2, x: 1170 }]
+    const DROP = 190
+    const pool = k => 320 + k * 80
+    const FALL = 1.4
+    const EACH = 3.2
+    const mini = name => drawSprite(SPRITES.robot[0], AGENTS.find(agent => agent.name === name).swap, 2)
+    const bubble = host => {
+      const element = document.createElement('div')
+      element.className = 'bubble'
+      host.append(element)
+      return element
+    }
+    const pup = add({ parts: [['pupsit']], bark: { bubble: false, auto: false }, mode: 'still', x: 40, label: 'WINSLOW' })
+    const call = bubble(pup)
+    const labels = [[860, 72], [980, 148], [1170, 72]].map(([x, width], i) => {
+      const label = document.createElement('div')
+      label.className = 'steplabel'
+      label.style.left = `${x}px`
+      label.style.width = `${width}px`
+      label.textContent = String(i + 1)
+      return layer.appendChild(label)
+    })
+    const actors = AGENTS.map(agent => add({ parts: [['robot']], mode: 'still', x: DROP, swap: agent.swap }))
+    const says = AGENTS.map((agent, k) => {
+      const element = bubble(actors[k])
+      if (agent.deps.length) element.append(...agent.deps.map(mini))
+      else element.textContent = 'NONE'
+      return element
+    })
+    // One round. The agents drop in a new random order each time. Winslow always calls them in the order of the steps.
+    let round = null
+    let stopped = false
+    const play = () => {
+      const order = AGENTS.map((_, k) => k).sort(() => Math.random() - 0.5)
+      const place = Object.fromEntries(order.map((k, turn) => [k, pool(turn)]))
+      round = gsap.timeline({ onComplete: () => gsap.delayedCall(3, () => { if (!stopped && layer.isConnected) play() }) })
+        .set(actors, { autoAlpha: 0, x: DROP, y: -760 }, 0)
+        .set([...labels, ...says, call], { autoAlpha: 0 }, 0)
+      order.forEach((k, turn) => {
+        const at = 0.3 + turn * EACH
+        round.set(actors[k], { autoAlpha: 1 }, at)
+          .to(actors[k], { y: 0, duration: FALL, ease: 'bounce.out' }, at)
+          .set(says[k], { autoAlpha: 1 }, at + FALL)
+          .set(says[k], { autoAlpha: 0 }, at + FALL + 1.2)
+          .to(actors[k], { x: place[k], duration: 0.5, ease: 'none' }, at + FALL + 1.2)
+      })
+      AGENTS.forEach((agent, k) => {
+        const at = 0.3 + AGENTS.length * EACH + 0.4 + k * 1.8
+        const walk = (agent.x - place[k]) / 320
+        round.call(() => { call.replaceChildren(mini(agent.name)); reveal(call, 1); pup.bark() }, null, at)
+          .set(call, { autoAlpha: 0 }, at + 0.7)
+          .to(actors[k], { x: agent.x, duration: walk, ease: 'none' }, at + 0.3)
+          .set(labels[agent.step], { autoAlpha: 1 }, at + 0.3 + walk)
+      })
+    }
+    play()
+    return { kill: () => { stopped = true; round.kill() } }
+  },
+  // Winslow carries the book from the producer to the reviewer and back. Each hand-over shows the book beside its holder.
+  Reviews: layer => {
+    const add = spec => layer.appendChild(makeActor(spec))
+    const show = reveal
+    const swap = bookColors()
+    // An agent, its thoughts, and the place where the book lies while the agent has it.
+    const agent = (spec, bookX) => {
+      const actor = add({ parts: [['robot']], mode: 'idle', bubble: '?', ...spec })
+      const spot = add({ parts: [['book']], mode: 'still', x: bookX, lift: 24, swap })
+      show(spot, 0)
+      return { ...makeMind(layer, actor, spec.x), spot }
+    }
+    const producer = agent({ x: 260, label: 'PRODUCER' }, 345)
+    const reviewer = agent({ x: 940, label: 'REVIEWER', swap: { b: 'o' }, face: -1, delay: 0.25 }, 885)
+    const { actor: courier, carried, sit, face } = makeCourier(layer, { parts: [['book', 8, 9]], x: 410, swap })
+    // One hand-over: Winslow gives the book and sits, the agent thinks, and Winslow takes the book back.
+    const handOver = (timeline, mind, direction) => timeline
+      .call(() => { show(carried, 0); show(mind.spot, 1); face(direction); sit(true) })
+      .add(think(mind))
+      .call(() => { show(mind.spot, 0); show(carried, 1); sit(false) })
+    const timeline = gsap.timeline({ repeat: -1 }).to(courier, { x: 740, duration: 3, ease: 'none' })
+    handOver(timeline, reviewer, -1).to(courier, { x: 410, duration: 3, ease: 'none' })
+    return handOver(timeline, producer, 1)
+  },
+  // Winslow sits on a tower, and barks as it throws a book to each person and each agent in turn.
+  Engine: layer => {
+    const add = spec => layer.appendChild(makeActor(spec))
+    add({ parts: [['tower']], mode: 'still', x: 592 })
+    const thrower = add({ parts: [['pupsit']], bark: { bubble: false, auto: false }, mode: 'still', x: 580, lift: 180 })
+    const face = direction => { thrower.querySelector('.body').style.transform = `scaleX(${direction})` }
+    const catchers = [{ parts: [['person']], x: 110, label: 'YOU' }, { parts: [['robot']], x: 320, label: 'AGENT' },
+      { parts: [['robot']], x: 890, label: 'AGENT', swap: { b: 'o' } }, { parts: [['person']], x: 1090, label: 'YOU' }]
+    // A book leaves every GAP seconds, so each catcher gets one every ROUND seconds. The thinking of a catcher runs
+    // beside the throws and ends before its next book lands.
+    const colors = bookColorSet(catchers.length)
+    const GAP = 0.8
+    const ROUND = GAP * catchers.length
+    const timeline = gsap.timeline()
+    catchers.forEach((spec, i) => {
+      const left = spec.x < 600
+      const catcher = add({ ...spec, mode: 'still', face: left ? 1 : -1, bubble: '?' })
+      const mind = makeMind(layer, catcher, spec.x)
+      const book = add({ parts: [['book']], mode: 'still', x: 620, lift: 210, swap: colors[i] })
+      gsap.set(book, { autoAlpha: 0 })
+      const throws = gsap.timeline({ repeat: -1 })
+        .call(() => { face(left ? -1 : 1); thrower.bark() }, null, 0)
+        .set(book, { autoAlpha: 1, x: 620, y: 0, rotation: 0 }, 0)
+        .to(book, { x: spec.x + 15, rotation: left ? -360 : 360, duration: 1.1, ease: 'none' }, 0)
+        .to(book, { y: -70, duration: 0.4, ease: 'power1.out' }, 0)
+        .to(book, { y: 150, duration: 0.7, ease: 'power1.in' }, 0.4)
+        .set(book, { autoAlpha: 0 }, 1.1)
+        .to(catcher.querySelector('.hop'), { y: -14, duration: 0.12, repeat: 1, yoyo: true, ease: 'steps(1)' }, 1.1)
+        .call(() => { if (catcher.isConnected) think(mind) }, null, 1.3)
+        .call(() => {}, null, ROUND)
+      timeline.add(throws, i * GAP)
+    })
+    return timeline
+  },
+  Example: [{ parts: [['joan'], ['france', 11, -5]], mode: 'arrive', x: -160, to: 330, dur: 4, label: 'JOAN OF ARC', bubble: '$500' },
+    ...stack(240, 4),
+    { parts: [['pupsit']], bark: true, mode: 'idle', x: 570, label: 'WINSLOW' },
+    { parts: [['garibaldi'], ['italy', 11, -5]], mode: 'arrive', x: 1400, to: 800, dur: 4, label: 'GARIBALDI', bubble: '$250' },
+    ...stack(960, 2)],
+  // Everybody walks to the middle, then jumps while rockets go up at both sides and burst.
+  Start: layer => {
+    const add = spec => layer.appendChild(makeActor(spec))
+    const spark = (x, y, color) => {
+      const dot = document.createElement('div')
+      dot.className = 'spark'
+      dot.style.cssText = `left:${x}px;top:${y}px;background:${color}`
+      return layer.appendChild(dot)
+    }
+    const burst = (x, y) => {
+      const colors = [...'yRcGwob'].map(key => PALETTE[key]).sort(() => Math.random() - 0.5)
+      // Two rings: the outer ring is larger and slower, and each ring alternates between two colours.
+      ;[{ count: 22, reach: 150, size: 12, time: 1.5 }, { count: 12, reach: 75, size: 8, time: 1.1 }].forEach((ring, r) =>
+        Array.from({ length: ring.count }, (_, i) => {
+          const angle = (i / ring.count) * Math.PI * 2
+          const reach = ring.reach * (0.8 + Math.random() * 0.4)
+          const dot = spark(x, y, colors[r * 2 + (i % 2)])
+          dot.style.width = dot.style.height = `${ring.size}px`
+          gsap.to(dot, { x: Math.cos(angle) * reach, y: Math.sin(angle) * reach + 34, opacity: 0, duration: ring.time,
+            ease: 'power2.out', onComplete: () => dot.remove() })
+        }))
+    }
+    const launch = x => () => {
+      const rocket = spark(x, GROUND - 8, PALETTE.w)
+      const top = 440 + Math.random() * 60
+      gsap.to(rocket, { y: top - GROUND, duration: 0.5, ease: 'power1.out', onComplete: () => { rocket.remove(); burst(x, top) } })
+    }
+    const timeline = gsap.timeline()
+    const cast = [[['joan'], ['france', -9, -5]], [['robot']], [['overseer']], [['pup']], [['person']], [['garibaldi'], ['italy', -9, -5]]]
+    cast.forEach((parts, i) => {
+      const fromLeft = i < 3
+      const spec = { x: fromLeft ? -120 - (2 - i) * 96 : 1330 + (i - 3) * 96, face: fromLeft ? 1 : -1 }
+      const target = [300, 400, 496, 600, 740, 840][i]
+      if (parts[0][0] !== 'pup') {
+        const actor = add({ parts, mode: 'still', ...spec })
+        timeline.to(actor, { x: target, duration: 3.2, ease: 'none' }, 0)
+          .to(actor.querySelector('.hop'), { y: -26, duration: 0.22, repeat: -1, yoyo: true, ease: 'power1.out' }, 3.2 + i * 0.07)
+        return
+      }
+      // Winslow walks in, sits down, then barks at the start of each jump.
+      const { actor, bark, sit } = makeCourier(layer, { ...spec, label: null })
+      const jumps = gsap.timeline({ repeat: -1, repeatDelay: 0.6 })
+        .call(bark)
+        .to(actor.querySelector('.hop'), { y: -30, duration: 0.25, repeat: 1, yoyo: true, ease: 'power1.out' })
+      timeline.to(actor, { x: target, duration: 3.2, ease: 'none' }, 0)
+        .call(() => sit(true), null, 3.2)
+        .add(jumps, 3.4)
+    })
+    const fireworks = gsap.timeline({ repeat: -1 })
+      .call(launch(120), null, 0).call(launch(1160), null, 0.35).call(launch(210), null, 0.9).call(launch(1070), null, 1.2)
+      .to({}, { duration: 1.9 })
+    return timeline.add(fireworks, 3.2)
+  },
+}
+
+function makeActor(spec) {
+  const main = SPRITES[spec.parts[0][0]][0]
+  const height = main.length * SCALE
+  const actor = document.createElement('div')
+  actor.className = 'actor'
+  actor.style.width = `${main[0].length * SCALE}px`
+  actor.style.height = `${height}px`
+  actor.style.top = `${GROUND - height - (spec.lift ?? 0)}px`
+  actor.innerHTML = '<div class="hop"><div class="body"></div></div>'
+  const body = actor.querySelector('.body')
+  spec.parts.forEach(([name, dx = 0, dy = 0]) => SPRITES[name].forEach((rows, frame) => {
+    const canvas = drawSprite(rows, spec.swap)
+    canvas.className = `fr${frame}`
+    canvas.style.left = `${dx * SCALE}px`
+    canvas.style.top = `${dy * SCALE}px`
+    body.append(canvas)
+  }))
+  ;['bubble', 'label'].filter(kind => spec[kind]).forEach(kind => {
+    const text = document.createElement('div')
+    text.className = kind
+    text.textContent = spec[kind]
+    actor.append(text)
+  })
+  if (spec.bark) actor.bark = addBark(actor, body, spec.bark === true ? {} : spec.bark)
+  const face = direction => { body.style.transform = `scaleX(${direction})` }
+  const hop = () => gsap.to(actor.querySelector('.hop'), { y: -6, duration: 0.3, repeat: -1, yoyo: true, ease: 'steps(1)', delay: spec.delay ?? 0 })
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  face(spec.face ?? 1)
+  if (spec.mode === 'still') {
+    gsap.set(actor, { x: spec.x })
+  } else if (spec.mode === 'idle' || still) {
+    gsap.set(actor, { x: spec.to ?? spec.x ?? 600 })
+    if (!still) hop()
+  } else if (spec.mode === 'walk') {
+    let direction = 1
+    gsap.fromTo(actor, { x: spec.x }, { x: spec.to, duration: spec.dur, ease: 'none', repeat: -1, yoyo: true,
+      onRepeat: () => face(direction *= -1) })
+  } else if (spec.mode === 'run') {
+    gsap.fromTo(actor, { x: -200 }, { x: 1400, duration: spec.dur, ease: 'none', repeat: -1, delay: spec.delay ?? 0 })
+  } else if (spec.mode === 'arrive') {
+    face(spec.to > spec.x ? 1 : -1)
+    gsap.fromTo(actor, { x: spec.x }, { x: spec.to, duration: spec.dur, ease: 'none', onComplete: hop })
+  } else if (spec.mode === 'float') {
+    gsap.set(actor, { x: spec.x })
+    gsap.fromTo(actor, { y: 0, opacity: 1 }, { y: -150, opacity: 0, duration: 2.2, ease: 'none', repeat: -1, delay: spec.delay ?? 0 })
+  }
+  return actor
+}
+
+let sceneTimeline = null
+
+function buildScene(section) {
+  sceneTimeline?.kill()
+  sceneTimeline = null
+  document.querySelectorAll('.actors').forEach(layer => {
+    gsap.killTweensOf(layer.querySelectorAll('.actor, .hop'))
+    layer.remove()
+  })
+  if (root.dataset.style !== 'pixel') return
+  const layer = document.createElement('div')
+  layer.className = 'actors'
+  layer.innerHTML = '<div class="ground"></div>'
+  section.append(layer)
+  const scene = SCENES[section.dataset.tab] ?? []
+  if (typeof scene === 'function') sceneTimeline = scene(layer)
+  else scene.forEach(spec => layer.append(makeActor(spec)))
+}
+
+// The mascot. Each style dresses the same puppy: a suit and tie, a hoodie with headphones and a coffee, or nothing.
+const DOG = { B: '#566c86', W: '#f4f4f4', k: '#0b0c12', p: '#f29ca3', R: '#e0434f', N: '#1f3864', g: '#94b0c2', d: '#566c86', o: '#ef7d57', V: '#7c5cff', v: '#5a3fd6' }
+const OUTLINE = { corporate: '#595959', hip: '#f4f1fb', pixel: '#f4f4f4' }
+// The head with its ears is a wide triangle that points down. The ears sit at the top corners and hang out to the
+// sides, with a pink inner ear. Each eye sits in a patch of the coat, and a white blaze runs between them to the muzzle.
+const PUP_HEAD = ['....BBB......BBB....', '..BBBBBBBBBBBBBBBB..', '.BBBBBBBBWWBBBBBBBB.', 'BBpBBBBBBWWBBBBBBpBB', 'BppBBBBBBWWBBBBBBppB',
+  '.B.BBWkBBWWBBWkBB.B.', '...BBkkBWWWWBkkBB...', '....BBBWWWWWWBBB....', '....BWWWWkkWWWWB....', '.....WWWWWWWWWW.....', '......WWWppWWW......']
+const OUTFITS = {
+  corporate: { cloth: 'N', chest: ['WWRRWW', 'WWRRWW', 'NWRRWN', 'NRRN'] },
+  hip: { cloth: 'V', chest: ['VWVVWV', 'VWVVWV', 'VVVVVV', 'vvvv'], cup: ['ddd', 'WoW', 'WWW'], headphones: true },
+  pixel: { cloth: 'B', chest: ['WWWWWW', 'WWWWWW', 'WWWWWW', 'WWWW'] },
+}
+
+function pupFrames(variant) {
+  const { cloth: c, chest, cup = ['...', '...', '...'], headphones } = OUTFITS[variant]
+  // Headphones: a black band over the head between the ears, and a red cup over each ear.
+  const wear = (row, i) => (i === 0 ? '....BBBkkkkkkBBB....' : i === 1 ? `..k${row.slice(3, 17)}k..`
+    : i >= 2 && i <= 4 ? `RRR${row.slice(3, 17)}RRR` : i === 5 ? `.RR${row.slice(3, 17)}RR.` : row)
+  const head = headphones ? PUP_HEAD.map(wear) : PUP_HEAD
+  // The fluffy tail has a white tip, and it wags between two frames.
+  return [['....', 'BWW.'], ['..W.', 'BB..']].map(([tailTop, tailLow]) => [...head,
+    `.....${c}${c}${chest[0]}${c}${c}.....`,
+    `....${c}${c}${c}${chest[1]}${c}${c}${c}${tailTop}`,
+    `${cup[0]}.${c}${c}${c}${chest[2]}${c}${c}${c}.WW.`,
+    `${cup[1]}.${c}${c}${c}${c}${chest[3]}${c}${c}${c}${c}${tailLow}`,
+    `${cup[2]}.${c}${c}WW${c}${c}${c}${c}WW${c}${c}BB..`,
+    '....WWWW....WWWW....'])
+}
+
+SPRITES.pupsit = pupFrames('pixel')
+
+// The walking pose: the same head as the sitting pose, on a body in side view, so both poses are the same size.
+function pupWalk() {
+  const straight = [2, 3, 5, 6, 9, 10, 12, 13]
+  const splayed = [0, 1, 6, 7, 9, 10, 14, 15]
+  const strides = [
+    [[14, straight, 'B'], [15, straight, 'B'], [16, straight, 'W']],
+    [[14, [1, 2, 6, 7, 9, 10, 13, 14], 'B'], [15, splayed, 'B'], [16, splayed, 'W']],
+  ]
+  // The body is short and rounded: a sloped back, a round rump, a belly that tucks in, and a white chest under the chin.
+  const body = [[8, 3, 7], [9, 2, 13], [10, 1, 13], [11, 1, 14], [12, 1, 14], [13, 2, 13]]
+  const chest = [[11, 10, 14], [12, 10, 14], [13, 10, 13]]
+  const tail = [[5, 0, 1, 'W'], [6, 0, 1, 'W'], [6, 2, 2, 'B'], [7, 1, 2, 'B'], [8, 2, 2, 'B']]
+  return strides.map(legs => {
+    const grid = Array.from({ length: 17 }, () => Array(24).fill('.'))
+    const span = ([row, from, to, key]) => { for (let x = from; x <= to; x++) grid[row][x] = key }
+    body.forEach(part => span([...part, 'B']))
+    chest.forEach(part => span([...part, 'W']))
+    tail.forEach(span)
+    legs.forEach(([row, columns, key]) => columns.forEach(x => { grid[row][x] = key }))
+    PUP_HEAD.forEach((line, row) => [...line].forEach((key, x) => { if (key !== '.') grid[row][x + 4] = key }))
+    return grid.map(line => line.join(''))
+  })
+}
+SPRITES.pup = pupWalk()
+// The bark frame: the head tilts back. The top of the head shrinks to one row, the eyes become two flat slits near
+// the top, the ears drop, and the nose moves up. The open mouth with the tongue fills the lower half of the head.
+SPRITES.pupbark = [['....................', '..BBB..BBBBBB..BBB..', '.BBpBBBBBWWBBBBBpBB.', 'BBpBBkkBWWWWBkkBBpBB', 'BB.BBBWWWWWWWWBBB.BB',
+  '.B..BWWWWkkWWWWB..B.', '....BWWmmmmmmWWB....', '....BWmmppppmmWB....', '....BWmmppppmmWB....', '.....WWmmmmmmWW.....',
+  '......WWWWWWWW......', ...SPRITES.pupsit[0].slice(11)]]
+
+// An extra animation for a sitting puppy: one bark, with sound lines beside the head. It returns the function that
+// barks once. With auto, the puppy also barks by itself at random moments. With bubble, a WOOF! bubble shows.
+function addBark(actor, body, { bubble = true, auto = true, dx = 0 } = {}) {
+  const open = drawSprite(SPRITES.pupbark[0])
+  open.className = 'bk'
+  open.style.left = `${dx * SCALE}px`
+  body.append(open)
+  // Sound lines: two short straight lines on each side of the head, which fan out from it.
+  const lines = ['...WW.', '.WW...', '......', '......', '......', '......', '.WW...', '...WW.']
+  ;[[lines, 20], [lines.map(row => [...row].reverse().join('')), -6]].forEach(([rows, side]) => {
+    const canvas = drawSprite(rows)
+    canvas.className = 'bk'
+    canvas.style.left = `${(dx + side) * SCALE}px`
+    canvas.style.top = `${3 * SCALE}px`
+    body.append(canvas)
+  })
+  const woof = document.createElement('div')
+  woof.className = 'bubble'
+  woof.textContent = 'WOOF!'
+  if (bubble) actor.append(woof)
+  gsap.set(woof, { autoAlpha: 0 })
+  const mouth = on => () => actor.classList.toggle('barking', on)
+  const bark = () => gsap.timeline()
+    .set(woof, { autoAlpha: 1 }).call(mouth(true)).to({}, { duration: 0.35 })
+    .call(mouth(false)).set(woof, { autoAlpha: 0 })
+  const wait = seconds => gsap.delayedCall(seconds, () => {
+    if (!actor.isConnected) return
+    bark()
+    wait(4 + Math.random() * 5)
+  })
+  if (auto) wait(2)
+  return bark
+}
+
+// Draws one frame with a one pixel outline in the colour of the current style, so it reads on any background.
+function drawPup(variant, scale, frame) {
+  const rows = pupFrames(variant)[frame]
+  const filled = (x, y) => Boolean(DOG[rows[y]?.[x]])
+  const canvas = document.createElement('canvas')
+  canvas.width = rows[0].length + 2
+  canvas.height = rows.length + 2
+  const ctx = canvas.getContext('2d')
+  for (let y = -1; y <= rows.length; y++) for (let x = -1; x <= rows[0].length; x++) {
+    const edge = !filled(x, y) && (filled(x + 1, y) || filled(x - 1, y) || filled(x, y + 1) || filled(x, y - 1))
+    const color = filled(x, y) ? DOG[rows[y][x]] : edge ? OUTLINE[root.dataset.style] : null
+    if (!color) continue
+    ctx.fillStyle = color
+    ctx.fillRect(x + 1, y + 1, 1, 1)
+  }
+  canvas.style.width = `${canvas.width * scale}px`
+  canvas.style.height = `${canvas.height * scale}px`
+  return canvas
+}
+
+function renderMascots() {
+  const fill = (host, variant, scale) => host.replaceChildren(...[0, 1].map(frame => {
+    const canvas = drawPup(variant, scale, frame)
+    canvas.className = `m${frame}`
+    return canvas
+  }))
+  fill(document.getElementById('mascot'), root.dataset.style, 6)
+  document.querySelectorAll('[data-set]').forEach(button => fill(button.querySelector('.ico'), button.dataset.set, 2))
+  document.getElementById('favicon').href = drawPup(root.dataset.style, 4, 0).toDataURL()
+}
+
+const tabs = document.getElementById('tabs')
+sections.forEach((section, index) => {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.textContent = section.dataset.tab
+  button.addEventListener('click', () => Reveal.slide(index))
+  tabs.append(button)
+})
+
+function showSlide(index) {
+  const section = sections[index]
+  // The chooser keeps the full stage in every style, so a style change does not move it.
+  root.classList.toggle('started', index > 0)
+  Reveal.layout()
+  ;[...tabs.children].forEach((button, i) => button.classList.toggle('on', i === index))
+  tabs.children[index].scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  document.getElementById('cell').textContent = `A${index + 1}`
+  document.getElementById('formula').textContent = `=SLIDE("${section.dataset.title}")`
+  document.getElementById('count').textContent = index ? `Slide ${index} of ${sections.length - 1}` : 'Style'
+  drawChart(section)
+  animate(section)
+  buildScene(section)
+}
+
+function setStyle(name) {
+  root.dataset.style = name
+  document.querySelectorAll('[data-set]').forEach(button => button.setAttribute('aria-pressed', button.dataset.set === name))
+  try { localStorage.setItem('winslow-deck-style', name) } catch {}
+  renderMascots()
+  if (!Reveal.isReady()) return
+  Reveal.configure({ transition: TRANSITIONS[name] })
+  Reveal.layout()
+  drawChart(Reveal.getCurrentSlide())
+  buildScene(Reveal.getCurrentSlide())
+}
+
+document.querySelectorAll('[data-set]').forEach(button => button.addEventListener('click', () => setStyle(button.dataset.set)))
+document.getElementById('begin').addEventListener('click', () => Reveal.next())
+
+document.getElementById('reset').addEventListener('click', () => Reveal.slide(0))
+
+// The button shows only where the browser allows full screen. Inside a frame, the frame must allow it too.
+const fullscreen = document.getElementById('fullscreen')
+fullscreen.hidden = !document.fullscreenEnabled
+fullscreen.addEventListener('click', () => {
+  if (document.fullscreenElement) document.exitFullscreen()
+  else root.requestFullscreen().catch(() => {})
+})
+
+let saved = null
+try { saved = localStorage.getItem('winslow-deck-style') } catch {}
+setStyle(saved in TRANSITIONS ? saved : 'hip')
+
+Reveal.initialize({
+  embedded: true, hash: true, width: 1280, height: 720, margin: 0.05, center: false,
+  controls: true, progress: true, transition: TRANSITIONS[root.dataset.style],
+}).then(() => {
+  showSlide(Reveal.getIndices().h)
+  document.fonts.ready.then(() => drawChart(Reveal.getCurrentSlide()))
+  Reveal.on('slidechanged', event => showSlide(event.indexh))
+})
+</script>
+</body>
+</html>

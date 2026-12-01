@@ -1,0 +1,7 @@
+Libraries of the slide deck
+
+The deck in ../index.html loads these files. Each one is an unchanged copy from its npm package.
+
+reveal.js, reveal.css, reset.css   reveal.js 6.0.2   MIT license
+chart.umd.min.js                   chart.js 4.6.2    MIT license
+gsap.min.js                        gsap 3.15.1       GSAP standard license, https://gsap.com/standard-license
