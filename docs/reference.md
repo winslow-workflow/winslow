@@ -30,6 +30,8 @@ or an agent uses to read and drive sessions, in process or over the wire (see
 
 ::: winslow.Reviewer
 
+::: winslow.fingerprint
+
 ## Descriptors
 
 ::: winslow.Parameter

@@ -139,7 +139,12 @@ class HeadlessRunner(BaseRunner):
             batch.wait()
 
     def _check_body(self, batch, tasks):
-        self._check_tasks(tasks, batch.uuid)
+        # A reviewer reads the status of its producers (see
+        # _blocked_on_producers), so the batch checks the reviewers last.
+        reviewers = [task for task in tasks if isinstance(task, Reviewer)]
+        others = [task for task in tasks if not isinstance(task, Reviewer)]
+        self._check_tasks(others, batch.uuid)
+        self._check_tasks(reviewers, batch.uuid)
 
     def _run_body(self, batch, tasks):
         for _, group in self._priority_groups(tasks):

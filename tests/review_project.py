@@ -1,7 +1,7 @@
 """A workflow project for the review tests, written into a temp folder.
 
 The tests run in that folder and point REVIEWS_DIR into it, so the review files
-of a test never reach the repository. The gates follow the review spec."""
+of a test never reach the repository."""
 
 import textwrap
 from pathlib import Path
@@ -19,41 +19,12 @@ TASKS = """
 import json
 from pathlib import Path
 
-from winslow import Parameter, Producer, Reviewer, Task
+from winslow import Parameter, Producer, Reviewer, Task, fingerprint
 
 
 def work_file(name):
     # The tests run in the project folder.
     return Path("work") / name
-
-
-class ProducerGates:
-    def can_check(self):
-        at_limit = self.failures_at_limit()
-        self.block_if(at_limit, "a reviewer reached its limit", context={"failures": at_limit})
-        return True
-
-    def check(self):
-        failures = self.review_failures()
-        if failures:
-            self.require_action("the reviews have failures", context={"failures": failures})
-        return self.work_done()
-
-
-class ReviewerGates:
-    def can_check(self):
-        pending = self.pending_failures()
-        counts = {key: len(failures) for key, failures in pending.items()}
-        self.block_if(self.limit_reached(), "the limit is reached", context={"pending": counts})
-        self.block_if(pending, f"{len(pending)} tasks to fix", context={"pending": counts})
-        elsewhere = self.pending_elsewhere()
-        self.block_if(elsewhere, "waiting for another reviewer", context={"tasks": elsewhere})
-        return True
-
-    def check(self):
-        if self.review_is_wanted():
-            self.require_action("the work is not reviewed as it stands")
-        return True
 
 
 # -- two chapters, reviewed for facts and for style ----------------------------
@@ -64,44 +35,55 @@ class FetchSources(Task):
         return True
 
 
-class WriteOutline(ProducerGates, Producer, Task):
+class WriteOutline(Producer, Task):
     groups = "drafts"
 
-    def work_done(self):
+    def can_check(self):
+        # The gate of the task itself, which runs after the reviews.
+        self.block_if(work_file("outline.hold").exists(), "the outline is on hold")
         return True
 
+    def check(self):
+        return True
 
-class WriteChapter(ProducerGates, Producer, Task):
+    def review_fingerprint(self):
+        return fingerprint(work_file("outline.md"))
+
+
+class WriteChapter(Producer, Task):
     chapter = Parameter(values=("1", "2"))
 
-    def work_done(self):
+    def check(self):
         return work_file(f"chapter-{self.chapter}.md").exists()
 
+    def review_fingerprint(self):
+        return fingerprint(work_file(f"chapter-{self.chapter}.md"))
 
-class CheckFacts(ReviewerGates, Reviewer, Task):
+
+class CheckFacts(Reviewer, Task):
     # It reads the outline and the sources, and reviews only the chapters.
     dependencies = [WriteChapter, WriteOutline, FetchSources]
 
-    def reviews(self, task):
+    def should_review(self, task):
         return isinstance(task, WriteChapter)
 
 
-class CheckStyle(ReviewerGates, Reviewer, Task):
+class CheckStyle(Reviewer, Task):
     dependencies = WriteChapter
     max_reviews = 2
 
 
-class CheckOutline(ReviewerGates, Reviewer, Task):
+class CheckOutline(Reviewer, Task):
     dependencies = WriteOutline
 
 
-class AuditOutline(ReviewerGates, Reviewer, Task):
+class AuditOutline(Reviewer, Task):
     # It names its producer through a group, and runs after another reviewer.
     # Its name sorts first, but the pipeline places it after CheckOutline.
     dependencies = ["drafts", CheckOutline]
 
 
-class LegacyCheck(ReviewerGates, Reviewer, Task):
+class LegacyCheck(Reviewer, Task):
     # A skipped reviewer with no producer: the startup checks skip it.
     dependencies = FetchSources
 
@@ -109,7 +91,7 @@ class LegacyCheck(ReviewerGates, Reviewer, Task):
         return False
 
 
-class ShadowCheck(ReviewerGates, Reviewer, Task):
+class ShadowCheck(Reviewer, Task):
     # A skipped reviewer: it reviews nothing.
     dependencies = WriteChapter
 
@@ -121,36 +103,51 @@ class ShadowCheck(ReviewerGates, Reviewer, Task):
 
 
 class DraftReport(Producer, Task):
+    def review_fingerprint(self):
+        return fingerprint(work_file("report.txt"))
+
     def check(self):
-        # A task with a run returns False, so Winslow runs it again.
-        return not self.review_failures() and work_file("report.txt").exists()
+        return work_file("report.txt").exists()
 
     def run(self):
         report = work_file("report.txt")
         report.parent.mkdir(parents=True, exist_ok=True)
-        report.write_text("a new draft")
-        if self.review_failures():
-            self.mark_actioned()
+        # Each run adds a line, so each draft has its own fingerprint.
+        previous = report.read_text() if report.exists() else ""
+        report.write_text(previous + "a new draft\\n")
 
 
-class ReviewReport(ReviewerGates, Reviewer, Task):
+class ReviewReport(Reviewer, Task):
     dependencies = DraftReport
-
-    def check(self):
-        return not self.review_is_wanted()
 
     def run(self):
         # The test plants the failures of the next review in this file.
         planned = work_file("report-failures.json")
         failures = json.loads(planned.read_text()) if planned.exists() else []
-        seen = self.actioned_counts()
-        self.write_review({key: failures for key in self.get_reviewed_keys()}, seen)
+        fingerprints = self.get_fingerprints()
+        # The test plants words that this reviewer puts into the report itself.
+        reworded = work_file("report-reworded.txt")
+        if reworded.exists():
+            reworded.replace(work_file("report.txt"))
+        self.write_review({key: failures for key in fingerprints}, fingerprints)
+
+
+class Ship(Task):
+    # A plain task after a reviewer. A run of it probes the reviewer alone.
+    dependencies = ReviewReport
+
+    def check(self):
+        return work_file("shipped.txt").exists()
+
+    def run(self):
+        work_file("shipped.txt").write_text("shipped")
 
 
 # -- a reviewer whose producer is skipped --------------------------------------
 
 
 class RetiredDraft(Producer, Task):
+    # A skipped producer: the startup checks do not ask for its fingerprint.
     def is_eligible(self):
         return False
 
@@ -158,7 +155,7 @@ class RetiredDraft(Producer, Task):
         return True
 
 
-class ReviewRetired(ReviewerGates, Reviewer, Task):
+class ReviewRetired(Reviewer, Task):
     dependencies = RetiredDraft
 
 
@@ -176,11 +173,17 @@ BROKEN = {
         from winslow import Producer, Reviewer, Task
 
         class Draft(Producer, Task):
+            def review_fingerprint(self):
+                return "draft"
+
             def check(self):
                 return True
 
         class SelfReviewing(Producer, Reviewer, Task):
             dependencies = Draft
+
+            def review_fingerprint(self):
+                return "draft"
 
             def check(self):
                 return True
@@ -191,6 +194,9 @@ BROKEN = {
         class Trusted(Producer, Task):
             check_ttl = 60
 
+            def review_fingerprint(self):
+                return "trusted"
+
             def check(self):
                 return True
     """,
@@ -200,8 +206,37 @@ BROKEN = {
         class Setup(Producer, Task):
             is_premier = True
 
+            def review_fingerprint(self):
+                return "setup"
+
             def check(self):
                 return True
+    """,
+    "no_fingerprint": """
+        from winslow import Producer, Reviewer, Task
+
+        class Draft(Producer, Task):
+            def check(self):
+                return True
+
+        class CheckDraft(Reviewer, Task):
+            dependencies = Draft
+
+            def check(self):
+                return True
+    """,
+    "wrong_order": """
+        from winslow import Producer, Reviewer, Task
+
+        class Draft(Task, Producer):
+            def review_fingerprint(self):
+                return "draft"
+
+            def check(self):
+                return True
+
+        class CheckDraft(Reviewer, Task):
+            dependencies = Draft
     """,
     "forgotten_mixin": """
         from winslow import Reviewer, Task

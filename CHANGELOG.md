@@ -6,6 +6,49 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and Winslow follows [Semantic Versioning](https://semver.org/) (pre-1.0: minor
 versions may include breaking changes).
 
+## [Unreleased]
+
+### Changed
+
+- **Breaking:** a review is bound to a fingerprint of the work. Each `Producer` class defines
+  `review_fingerprint()`, which returns a text that changes when its work changes, and a producer without it stops
+  the workflow at startup. A reviewer writes the fingerprint into its files, and is asked for a new review when the
+  work no longer has that fingerprint. A change by a reviewer or by a person therefore asks every reviewer again,
+  which the earlier actioned count did not do.
+- **Breaking:** the `Producer` and `Reviewer` mixins set the status of the task from the reviews. Remove the review
+  rows from the `can_check` and the `check` of each review task, and keep only the conditions of the task itself. A
+  reviewer needs no `check`. The messages of the statuses are fixed, and the signal context carries `failures` for a
+  producer and `tasks` for a reviewer. The "Reviews" docs page lists the states and the statuses.
+- **Breaking:** a producer answers failures with a change of its work, and writes no review file. `mark_actioned()`
+  is removed. `actioned: true` in a file now says that the producer leaves its work as it is: the producer is then
+  `BLOCKED` until a person changes the work or removes a wrong failure from the file.
+- **Breaking:** `max_reviews` limits the reviews of one producer by one reviewer, and is `5` by default. Each version
+  of the work that the reviewer read is one review, so a reviewer that keeps changing the work reaches the limit too.
+  It limited only the rounds with failures before, with a default of `3`. At the limit a person raises `max_reviews`
+  or removes the folder of the reviewer.
+- **Breaking:** the public methods of the mixins are `review_fingerprint()` and `get_review_failures()` of a
+  producer, and `should_review(task)`, `get_max_reviews()`, `get_fingerprints()` and
+  `write_review(failures, fingerprints)` of a reviewer. `should_review` was `reviews`, `get_review_failures` was
+  `review_failures`, and `get_fingerprints` replaces `actioned_counts`. The other methods of 0.9 are removed:
+  `actioned_count`, `failures_at_limit`, `get_reviewer_keys`, `get_reviewed_keys`, `get_current_review_count`,
+  `files_of`, `last_file_of`, `pending_file`, `at_limit`, `pending_failures`, `limit_reached`, `pending_elsewhere`
+  and `review_is_wanted`.
+- **Breaking:** a review file holds `fingerprint`, a text, in place of `seen`. Winslow refuses a review file of 0.9.
+  To migrate, remove the folder of each reviewer under `REVIEWS_DIR`, which starts its reviews again. To keep the
+  rounds for the limit, add `fingerprint: ""` to each file: each reviewer then reviews once more.
+- **Breaking:** the `review_files` read serves `fingerprints` for a reviewer, in place of `actioned_counts`, and
+  `state` for each reviewer of a producer, in place of `pending` and `at_limit`.
+- **Breaking:** `ReviewFile` has `fingerprint` in place of `seen`. Its `pending`, `counts_as_actioned`, `data` and
+  `mark_actioned` are removed.
+- A reviewer waits until each of its producers is complete: it is `BLOCKED` with the names and the statuses of the
+  producers that are not. A reviewer with no `run` was asked to review such work before. A check batch checks its
+  reviewers after its other tasks.
+- A reviewer whose producers are all skipped is complete with no round.
+
+### Added
+
+- `fingerprint(*paths)`: a SHA-256 digest of the content of files and directories, for `review_fingerprint()`.
+
 ## [0.9.0] — 2026-11-30
 
 ### Added

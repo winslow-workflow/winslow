@@ -1,39 +1,39 @@
 """The two sides of a review: Reviewer and Producer.
 
-A reviewer reviews its dependencies that are producers. The mixins read and
-write the review files. They add no gate and no check: each task writes its own
-can_check and check from these methods, so every status shows in its own code.
+A reviewer reviews its dependencies that are producers. Each producer has one
+state with each of its reviewers (see ReviewState). The mixins read the states
+in the gate and in the check of the task, and set its status from them. A task
+adds its own can_check and check as usual.
 """
 
 from pathlib import Path
 
 from winslow.conf import settings
+from winslow.constraints import ConstraintType
 from winslow.exceptions import MisconfigurationError, ReviewCycleError, json_data
 
-from .files import ReviewFolder, is_count
+from .files import ReviewFolder
+from .state import Review, ReviewState, open_failures, review_state
 
 
 class Reviewer:
     """The mixin of a reviewer task. Declare it before Task:
     ``class CheckFacts(Reviewer, Task)``."""
 
-    max_reviews = 3
+    max_reviews = 5
     # The producers that this reviewer reviews, in pipeline order. The graph
     # sets it after it sorts the tasks (see link_reviews).
     reviewed_tasks = ()
 
     def get_max_reviews(self):
-        """Return the limit: the rounds in which this reviewer can find failures
-        in one producer before a person resolves them."""
+        """Return the limit: the reviews of one producer by this reviewer before
+        a person decides (see _review_count)."""
         return self.max_reviews
 
-    def reviews(self, task):
+    def should_review(self, task):
         """Return True when this reviewer reviews the producer task. Override it
         to depend on a producer without reviewing it."""
         return True
-
-    def get_reviewed_keys(self):
-        return tuple(task.identity_key for task in self.reviewed_tasks)
 
     @property
     def review_folder(self):
@@ -42,99 +42,103 @@ class Reviewer:
         namespace = self.workflow_config.cache_namespace
         return ReviewFolder(Path(settings.REVIEWS_DIR) / namespace / self.identity_key)
 
-    def get_current_review_count(self):
-        return self.review_folder.last_round
-
-    def files_of(self, task):
-        return self.review_folder.files(task.identity_key)
-
-    def last_file_of(self, task):
-        return self.review_folder.last_file(task.identity_key)
-
-    def pending_file(self, task):
-        """Return the last file of the producer when it is pending, else None."""
-        file = self.last_file_of(task)
-        return file if file is not None and file.pending else None
-
-    def at_limit(self, task):
-        """Return True when the rounds with failures for the producer reach the
-        limit."""
-        failing = [file for file in self.files_of(task) if file.failures]
-        return len(failing) >= self.get_max_reviews()
-
-    def pending_failures(self):
-        """Return {producer key: failures} of each pending producer."""
-        return {
-            task.identity_key: file.failures for task, file in self._pending_files()
-        }
-
-    def limit_reached(self):
-        """Return True when a pending producer is at the limit."""
-        return any(self.at_limit(task) for task, _ in self._pending_files())
-
-    def pending_elsewhere(self):
-        """Return the keys of the producers that are pending with another
-        reviewer, as a list."""
-        return [
-            task.identity_key
-            for task in self.reviewed_tasks
-            if self._pending_with_other_reviewers(task)
-        ]
-
-    def actioned_counts(self):
-        """Return {producer key: actioned count}. Read it when a review starts,
+    def get_fingerprints(self):
+        """Return {producer key: fingerprint}. Read it when a review starts,
         and pass it to write_review."""
-        return {
-            task.identity_key: task.actioned_count() for task in self.reviewed_tasks
-        }
+        return {task.identity_key: task._fingerprint() for task in self.reviewed_tasks}
 
-    def review_is_wanted(self):
-        """Return True when no producer is pending, here or with another
-        reviewer, and a new round is wanted: there is no round, a producer has
-        no file in the last round, its actioned count differs from the seen
-        value of its file, or its file was actioned."""
-        if self.pending_failures() or self.pending_elsewhere():
-            return False
-        last_round = self.review_folder.last_round
-        if not last_round:
-            return True
-        self._warn_on_stray_files(last_round)
-        return any(self._is_out_of_date(task) for task in self.reviewed_tasks)
-
-    def write_review(self, failures, seen):
+    def write_review(self, failures, fingerprints):
         """Write the next round and return its folder. failures maps a producer
-        key to its failures; a producer that is left out passes. seen is the
-        result of actioned_counts() when the review started."""
-        keys = self.get_reviewed_keys()
+        key to its failures; a producer that is left out passes. fingerprints
+        is the result of get_fingerprints() when the review started."""
+        keys = self._reviewed_keys()
         self._check_failure_keys(failures, keys)
-        self._check_seen(seen, keys)
+        self._check_fingerprints(fingerprints, keys)
         data_by_key = {
             key: {
                 "failures": self._checked_failures(key, failures.get(key, [])),
                 "actioned": False,
-                "seen": seen[key],
+                "fingerprint": fingerprints[key],
             }
             for key in keys
         }
         return self.review_folder.write_round(data_by_key)
 
-    def _pending_files(self):
-        """Return (producer, file) for each pending producer."""
-        files = [(task, self.pending_file(task)) for task in self.reviewed_tasks]
-        return [(task, file) for task, file in files if file is not None]
+    def _evaluate_can_check(self):
+        reviews = [review for task in self.reviewed_tasks for review in task._reviews()]
+        at_limit = [
+            review.producer
+            for review in reviews
+            if review.reviewer == self.identity_key
+            and review.state is ReviewState.LIMIT
+        ]
+        self.block_if(at_limit, "the limit is reached", context={"tasks": at_limit})
+        # A producer with open failures changes next, or a person decides on
+        # it. Each of its reviewers waits.
+        failed = list(dict.fromkeys(r.producer for r in reviews if r.failures))
+        self.block_if(failed, "a producer has open failures", context={"tasks": failed})
+        return super()._evaluate_can_check()
 
-    def _pending_with_other_reviewers(self, task):
-        others = [reviewer for reviewer in task.reviewers if reviewer is not self]
-        return any(other.pending_file(task) is not None for other in others)
+    def _evaluate_check(self):
+        self._warn_on_stray_files()
+        to_review = [
+            task.identity_key
+            for task in self.reviewed_tasks
+            if self._review_of(task, task._fingerprint()).state is ReviewState.REVIEW
+        ]
+        if to_review:
+            _ask_for_work(
+                self, "the work is not reviewed as it stands", {"tasks": to_review}
+            )
+        # A reviewer with no check and no success constraint has no condition
+        # of its own.
+        constraints = self._constraint_instances[ConstraintType.SUCCESS]
+        return not (self._check_overridden or constraints) or super()._evaluate_check()
 
-    def _is_out_of_date(self, task):
-        file = self.last_file_of(task)
-        if file is None or file.counts_as_actioned:
-            return True
-        return task.actioned_count() != file.seen
+    def _review_of(self, task, fingerprint):
+        """Return the Review of the producer task with this reviewer. fingerprint
+        is the fingerprint of the producer now."""
+        file = self.review_folder.last_file(task.identity_key)
+        state = review_state(file, fingerprint, lambda: self._at_limit(task))
+        failures = open_failures(file, fingerprint)
+        return Review(self.identity_key, task.identity_key, state, failures)
 
-    def _warn_on_stray_files(self, number):
-        for file in self.review_folder.stray_files(number, self.get_reviewed_keys()):
+    def _reviewed_keys(self):
+        return tuple(task.identity_key for task in self.reviewed_tasks)
+
+    def _at_limit(self, task):
+        return self._review_count(task) >= self.get_max_reviews()
+
+    def _review_count(self, task):
+        """Return the number of rounds that reviewed the producer (see
+        _reviewed_by_round)."""
+        return sum(task.identity_key in keys for keys in self._reviewed_by_round())
+
+    def _reviewed_by_round(self):
+        """Return the keys of the producers that each round reviewed, as a list
+        of sets in round order. A round reviewed the producers whose file does
+        not repeat the file before it (see ReviewFile.repeats). A round in
+        which every file repeats reviewed all its producers. A reviewer that
+        writes rounds without a reason therefore reaches the limit."""
+        files = {key: self.review_folder.files(key) for key in self._reviewed_keys()}
+        present = {key: {file.round for file in files[key]} for key in files}
+        fresh = {
+            key: {
+                file.round
+                for before, file in zip([None, *files[key]], files[key])
+                if not file.repeats(before)
+            }
+            for key in files
+        }
+        return [
+            {key for key in files if number in fresh[key]}
+            or {key for key in files if number in present[key]}
+            for number in self.review_folder.round_numbers()
+        ]
+
+    def _warn_on_stray_files(self):
+        folder = self.review_folder
+        for file in folder.stray_files(folder.last_round, self._reviewed_keys()):
             self.logger.warning(
                 f"{self}: {file.path} has failures but names no producer of this "
                 f"reviewer, so Winslow ignores it - a producer was renamed, or its "
@@ -146,17 +150,17 @@ class Reviewer:
         if unknown:
             raise ReviewCycleError(
                 f"{self}: write_review names {unknown}, which this reviewer does not "
-                f"review - use the keys of get_reviewed_keys(): {list(keys)}."
+                f"review - use the keys of get_fingerprints(): {list(keys)}."
             )
 
-    def _check_seen(self, seen, keys):
-        if set(seen) != set(keys) or not all(
-            is_count(count) for count in seen.values()
+    def _check_fingerprints(self, fingerprints, keys):
+        if set(fingerprints) != set(keys) or not all(
+            isinstance(value, str) for value in fingerprints.values()
         ):
             raise ReviewCycleError(
-                f"{self}: write_review takes seen as a whole number of 0 or more for "
-                f"each of {list(keys)}, got {seen!r} - pass the result of "
-                f"actioned_counts(), read when the review started."
+                f"{self}: write_review takes a fingerprint as text for each of "
+                f"{list(keys)}, got {fingerprints!r} - pass the result of "
+                f"get_fingerprints(), read when the review started."
             )
 
     def _checked_failures(self, key, failures):
@@ -172,6 +176,22 @@ class Reviewer:
             raise ReviewCycleError(f"{self}: {exc}") from None
 
 
+def _ask_for_work(task, message, context):
+    """Signal that the task must act. A task with no run asks for work outside
+    Winslow, with ACTION_REQUIRED. A task with a run fails its check, so
+    Winslow runs it."""
+    signal = task.require_action if task.is_noop else task.fail
+    signal(message, context=context)
+
+
+# The states in which a person decides on the open failures of a producer, each
+# with the message of the block.
+_PERSON_DECIDES = {
+    ReviewState.LIMIT: "a reviewer reached its limit",
+    ReviewState.DECLINED: "actioned, but the work is the version that failed",
+}
+
+
 class Producer:
     """The mixin of a task that reviewers review. Declare it before Task:
     ``class WriteChapter(Producer, Task)``. A reviewer reviews it when it
@@ -181,68 +201,45 @@ class Producer:
     # after it sorts the tasks (see link_reviews).
     reviewers = ()
 
-    def get_reviewer_keys(self):
-        return tuple(reviewer.identity_key for reviewer in self.reviewers)
+    def review_fingerprint(self):
+        """Return a text that changes when the work of this producer changes.
+        Each producer class defines it, for example with fingerprint(path). A
+        reviewer whose last file holds another value reviews again."""
+        raise NotImplementedError
 
-    def actioned_count(self):
-        """Return the number of files of this producer that have failures and
-        are actioned, in all rounds of all its reviewers."""
-        files = [
-            file for reviewer in self.reviewers for file in reviewer.files_of(self)
-        ]
-        return sum(file.counts_as_actioned for file in files)
+    def get_review_failures(self):
+        """Return {reviewer key: failures} of each reviewer that failed the
+        work of this producer as it stands."""
+        return {r.reviewer: r.failures for r in self._reviews() if r.failures}
 
-    def review_failures(self):
-        """Return {reviewer key: failures} of each reviewer that this producer
-        is pending with."""
-        pending = self._pending_files(self.reviewers)
-        return {reviewer.identity_key: file.failures for reviewer, file in pending}
+    def _evaluate_can_check(self):
+        reviews = self._reviews()
+        for state, message in _PERSON_DECIDES.items():
+            failures = {
+                review.reviewer: review.failures
+                for review in reviews
+                if review.state is state and review.failures
+            }
+            self.block_if(failures, message, context={"failures": failures})
+        return super()._evaluate_can_check()
 
-    def failures_at_limit(self):
-        """Return the part of review_failures() at the limit of its reviewer."""
-        pending = self._pending_files(self.reviewers)
-        return {
-            reviewer.identity_key: file.failures
-            for reviewer, file in pending
-            if reviewer.at_limit(self)
-        }
+    def _evaluate_check(self):
+        failures = self.get_review_failures()
+        if failures:
+            _ask_for_work(self, "the reviews have failures", {"failures": failures})
+        return super()._evaluate_check()
 
-    def mark_actioned(self, reviewer_key=None):
-        """Set actioned in the pending files of this producer, after its work
-        changed: in the file of the named reviewer, or in each pending file
-        below the limit. Return the paths."""
-        reviewers = self._reviewers_named(reviewer_key)
-        pending = self._pending_files(reviewers)
-        if not pending:
-            names = [reviewer.identity_key for reviewer in reviewers]
+    def _reviews(self):
+        """Return the Review of this producer with each of its reviewers."""
+        fingerprint = self._fingerprint()
+        return [reviewer._review_of(self, fingerprint) for reviewer in self.reviewers]
+
+    def _fingerprint(self):
+        """Return review_fingerprint(), and raise when it is not text."""
+        value = self.review_fingerprint()
+        if not isinstance(value, str):
             raise ReviewCycleError(
-                f"{self}: mark_actioned found no pending file - the reviewers {names} "
-                f"have no open failures for it."
+                f"{self}: review_fingerprint() returned {value!r}, which is not "
+                f"text - return a str, for example fingerprint(path)."
             )
-        actionable = [file for reviewer, file in pending if not reviewer.at_limit(self)]
-        if not actionable:
-            paths = [str(file.path) for _, file in pending]
-            raise ReviewCycleError(
-                f"{self}: the failures in {paths} reached the limit of their "
-                f"reviewer - a person resolves them outside the workflow."
-            )
-        for file in actionable:
-            file.mark_actioned()
-        return [file.path for file in actionable]
-
-    def _pending_files(self, reviewers):
-        """Return (reviewer, file) for each reviewer this producer is pending
-        with."""
-        files = [(reviewer, reviewer.pending_file(self)) for reviewer in reviewers]
-        return [(reviewer, file) for reviewer, file in files if file is not None]
-
-    def _reviewers_named(self, reviewer_key):
-        if reviewer_key is None:
-            return self.reviewers
-        named = [r for r in self.reviewers if r.identity_key == reviewer_key]
-        if not named:
-            raise ReviewCycleError(
-                f"{self}: {reviewer_key!r} is not a reviewer of this task - use one "
-                f"of get_reviewer_keys(): {list(self.get_reviewer_keys())}."
-            )
-        return named
+        return value

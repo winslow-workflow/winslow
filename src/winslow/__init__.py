@@ -6,4 +6,4 @@ from winslow.constraints import Constraint, ClassConstraint, ConstraintType
 from winslow.descriptors import Parameter, ConfigOption
 from winslow.decorators import transient_property
 from winslow.orchestrator import Orchestrator
-from winslow.review import Producer, Reviewer
+from winslow.review import Producer, Reviewer, fingerprint

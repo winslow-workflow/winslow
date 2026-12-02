@@ -3,16 +3,17 @@
 A reviewer depends on the producers that it reviews, so the graph stays
 acyclic. A producer can have several reviewers, and a reviewer several
 producers. Each reviewer has a folder under REVIEWS_DIR, named by its identity
-key, with a folder for each round and a file for each producer in it. A
-producer sets ``actioned`` only in its own files, so no two producers write the
-same file.
+key, with a folder for each round and a file for each producer in it.
 
 - files: the folders, the rounds and the files on disk
+- fingerprint: the digest of the work of a producer
+- state: the state of one producer with one reviewer
 - mixins: Reviewer and Producer
 - relation: the relation between the tasks, the startup checks, the reads
 """
 
 from .files import ReviewFile, ReviewFolder
+from .fingerprint import fingerprint
 from .mixins import Producer, Reviewer
 from .relation import check_reviews, is_review_task, link_reviews, review_files
 
@@ -22,6 +23,7 @@ __all__ = [
     "ReviewFile",
     "ReviewFolder",
     "check_reviews",
+    "fingerprint",
     "is_review_task",
     "link_reviews",
     "review_files",

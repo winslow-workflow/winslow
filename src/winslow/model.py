@@ -366,9 +366,9 @@ class ReviewerFiles:
 
     folder: str
     next_round: int
-    # The actioned count of each reviewed producer, which a round writes as
-    # its seen value.
-    actioned_counts: dict[str, int]
+    # The fingerprint of each reviewed producer, which a round writes into
+    # the file of that producer.
+    fingerprints: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -379,8 +379,8 @@ class ProducerReview:
 
     round: int | None
     path: str | None
-    pending: bool
-    at_limit: bool
+    # The value of the ReviewState: passed, review, fix, declined or limit.
+    state: str
 
 
 @dataclass(frozen=True)

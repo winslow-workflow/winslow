@@ -1,64 +1,119 @@
 # Reviews
 
 A producer task makes work, and reviewer tasks review it and can send it back. A producer can have several
-reviewers, for example one for facts and one for style, and a reviewer can review several producers. Each task reads
-the review files in its own gate and check, so every status is the answer of the check of that task. The graph stays
+reviewers, for example one for facts and one for style, and a reviewer can review several producers. The graph stays
 acyclic.
 
 ## Declare the tasks
 
-A producer declares the `Producer` mixin before `Task`. A reviewer declares `Reviewer` and depends on the producers
-that it reviews:
+A producer declares the `Producer` mixin before `Task`, and defines `review_fingerprint()`. A reviewer declares
+`Reviewer` and depends on the producers that it reviews:
 
 ```python
-from winslow import Parameter, Producer, Reviewer, Task
+from winslow import Parameter, Producer, Reviewer, Task, fingerprint
 
 
 class WriteChapter(Producer, Task):
     chapter = Parameter(values=("1", "2", "3"))
 
-    def can_check(self):
-        at_limit = self.failures_at_limit()
-        self.block_if(at_limit, "a reviewer reached its limit", context={"failures": at_limit})
-        return True
+    def review_fingerprint(self):
+        return fingerprint(chapter_path(self.chapter))
 
     def check(self):
-        failures = self.review_failures()
-        if failures:
-            self.require_action("the reviews have failures", context={"failures": failures})
         return chapter_is_written(self.chapter)
 
 
 class CheckFacts(Reviewer, Task):
     dependencies = [WriteChapter, FetchSources]
 
-    def can_check(self):
-        pending = self.pending_failures()
-        counts = {key: len(failures) for key, failures in pending.items()}
-        self.block_if(self.limit_reached(), "the limit is reached", context={"pending": counts})
-        self.block_if(pending, f"{len(pending)} tasks to fix", context={"pending": counts})
-        elsewhere = self.pending_elsewhere()
-        self.block_if(elsewhere, "waiting for another reviewer", context={"tasks": elsewhere})
-        return True
-
-    def check(self):
-        if self.review_is_wanted():
-            self.require_action("the chapters are not reviewed as they stand")
-        return True
-
 
 class CheckStyle(Reviewer, Task):
     dependencies = WriteChapter
-    # The same can_check and check as CheckFacts. Put them in a shared base
-    # class when several reviewers use them.
 ```
 
 A reviewer reviews its dependencies that are producers. `FetchSources` is a plain dependency of `CheckFacts`. To
-depend on a producer without reviewing it, override `reviews(task)` and return false for it.
+depend on a producer without reviewing it, override `should_review(task)` and return false for it.
 
-The mixins read and write the review files. The gates and the checks belong to the tasks, so every status shows in the
-code of the task. The [signal context](tasks.md#attach-data-to-a-signal) carries the failures to a client, which
-reads them from `signal_context` and does not parse the message.
+The mixins set the status of each task from the reviews (see [The statuses](#the-statuses)). The `can_check` and
+`check` of a task add its own conditions, as in any task. A reviewer is complete without a `check`.
+
+## A change asks every reviewer again
+
+A review is a statement about one version of the work. The fingerprint of a producer is a text that changes when its
+work changes: the return value of `review_fingerprint()`. A reviewer reads the fingerprints when its review starts
+and writes them into its files. Winslow computes the fingerprint again on each check, and a reviewer whose last file
+shows another value is asked for a new review. The final work is then the work that every reviewer passed.
+
+Every change counts, whoever makes it: the producer that fixes a failure, a reviewer that rewords a sentence itself,
+a person who edits a file. A reviewer that changes the work during its review read the work before its change, so it
+is asked for one more review, like the other reviewers.
+
+`fingerprint(*paths)` returns a SHA-256 digest of the content at the paths, in the given order:
+
+| The path is | It adds |
+|---|---|
+| a file | the bytes of the file |
+| a directory | the relative path and the bytes of each file below it, at any depth, in sorted order |
+| not there | a marker, so work that is not written yet has a fingerprint too |
+
+The names of the given paths take no part, so a moved project keeps its fingerprints. Pass the paths in a fixed
+order, and pass only paths that hold the work of the producer. Any other text works as a fingerprint too, for
+example a commit id or the version of a row.
+
+## The states
+
+A producer has one state with each of its reviewers. The state follows from the last file of the reviewer for the
+producer and from the fingerprint of the producer now. It names who acts next:
+
+| State | The last file of the reviewer | Who acts next |
+|---|---|---|
+| `review` | is missing, or has another fingerprint than the work | the reviewer reviews |
+| `fix` | has the fingerprint of the work, and failures | the producer changes its work |
+| `passed` | has the fingerprint of the work, and no failures | nobody |
+| `declined` | as `fix`, with `actioned: true` | a person |
+| `limit` | any that did not pass, at the limit of the reviewer | a person |
+
+A producer answers failures with a change of its work: the fingerprint then differs, so the state is `review`. A
+producer that leaves its work as it is sets `actioned: true` in the file, and a person decides: change the work, or
+remove a wrong failure from the file.
+
+The limit is `max_reviews`, `5` by default: the reviews of one producer by one reviewer. A round reviews a producer
+when its file has a new fingerprint or failures, or follows a file with failures. Files in a row with one fingerprint
+and no failures are one review, so a round for one producer leaves the count of the others as it is. A round in which
+every file repeats is a review of each of its producers. The changes of all reviewers count: a producer that changed
+four times is at the limit of a reviewer that passed every version. At the limit a person raises `max_reviews` of the
+reviewer, or removes its folder to start its reviews again.
+
+## The statuses
+
+The first row that matches holds. A producer answers across all its reviewers:
+
+| Situation | Status | Message |
+|---|---|---|
+| `limit` with a reviewer that failed the work as it stands | `BLOCKED` | a reviewer reached its limit |
+| `declined` with a reviewer | `BLOCKED` | actioned, but the work is the version that failed |
+| `fix` with a reviewer | `ACTION_REQUIRED` | the reviews have failures |
+| otherwise | its own check | |
+
+A reviewer answers across all its producers:
+
+| Situation | Status | Message |
+|---|---|---|
+| a producer is not complete | `BLOCKED` | waiting for producers: write-chapter (2) (FAILED) |
+| `limit` with a producer | `BLOCKED` | the limit is reached |
+| a producer has failures on its work as it stands, from any reviewer | `BLOCKED` | a producer has open failures |
+| `review` with a producer | `ACTION_REQUIRED` | the work is not reviewed as it stands |
+| otherwise | its own check | |
+
+The [signal context](tasks.md#attach-data-to-a-signal) of a producer carries `failures`, as
+`{reviewer key: failures}`. The signal context of a reviewer carries `tasks`, the keys of the producers of that row.
+
+A reviewer reviews only work that is done: it waits until each of its producers is complete. A producer with a
+failure is `ACTION_REQUIRED` or `BLOCKED`, so its reviewers wait in the first row. The third row holds a reviewer
+right after its own `run` wrote failures.
+
+`ACTION_REQUIRED` asks for work outside Winslow. A task with a `run` is `FAILED` in that row instead, with the same
+message, so Winslow runs it: the run of a producer changes the work, and the run of a reviewer writes a round.
 
 ## The review files
 
@@ -78,112 +133,75 @@ producer:
 ```
 
 ```yaml
-failures:            # a list of mappings, empty when this producer passed the round
+failures:                  # a list of mappings, empty when this producer passed the round
   - says: "chapter 2 kills Mara, chapter 3 has her at the wedding"
-actioned: false      # the producer sets true after it changed its work
-seen: 2              # the actioned count of the producer when the review started
+actioned: false            # true: the producer leaves its work as it is
+fingerprint: "9c2e41d0…"   # the fingerprint of the producer when the review started
 ```
 
-The reviewer writes a whole round at once, so a reader sees a whole round or none. A producer sets `actioned: true` in
-its own files, so no two producers write the same file. A failure that concerns two producers goes into the file of
-each. The sessions of one workflow identity share the files.
-
-## A fix asks every reviewer again
-
-The actioned count of a producer is the number of its files, in all rounds of all its reviewers, that have failures
-and are actioned. A reviewer writes the count into each file as `seen`. When the producer fixes a failure for one
-reviewer, its count grows, so every reviewer whose last file shows another count is asked for a new round. The final
-work is then the work that every reviewer passed.
-
-## The statuses
-
-A producer is pending with a reviewer when its file in the last round of that reviewer has failures and is not
-actioned. The limit is `max_reviews`, `3` by default: the rounds in which one reviewer finds failures in one producer.
-With the gates above, the first row that matches holds.
-
-A producer answers across all its reviewers:
-
-| Situation | Status |
-|---|---|
-| pending with a reviewer, at the limit | `BLOCKED` |
-| pending with any reviewer | `ACTION_REQUIRED` |
-| otherwise | its own check |
-
-A reviewer answers from its own last round and its producers:
-
-| Situation | Status |
-|---|---|
-| a producer is pending in its last round, at the limit | `BLOCKED` |
-| a producer is pending in its last round | `BLOCKED` |
-| a producer is pending with another reviewer | `BLOCKED` |
-| no round, a producer has no file in it, a count differs from `seen`, or a file was actioned | `ACTION_REQUIRED` |
-| otherwise | `COMPLETED` |
-
-At the limit a person resolves the failures outside the workflow, for example by setting `actioned` by hand. A reviewer
-whose producers are all skipped completes on an empty round.
-
-`ACTION_REQUIRED` asks for work outside Winslow. A task with a `run` returns false from `check` instead, so Winslow
-runs it, and the run fixes the work and calls `mark_actioned()`.
+The reviewer writes a whole round at once, so a reader sees a whole round or none. A failure that concerns two
+producers goes into the file of each. The sessions of one workflow identity share the files.
 
 ## The methods
 
 | Name | Mixin | Meaning |
 |---|---|---|
-| `review_failures()` | `Producer` | `{reviewer key: failures}` of each reviewer it is pending with |
-| `failures_at_limit()` | `Producer` | the part of `review_failures()` at the limit |
-| `mark_actioned(reviewer_key=None)` | `Producer` | actions its pending files below the limit, or the one named |
-| `get_reviewer_keys()` | `Producer` | the identity keys of its reviewers |
-| `get_reviewed_keys()` | `Reviewer` | the identity keys of its producers, in pipeline order |
-| `reviews(task)` | `Reviewer` | true when it reviews this producer dependency, true by default |
+| `review_fingerprint()` | `Producer` | the fingerprint of its work, defined by each producer class |
+| `get_review_failures()` | `Producer` | `{reviewer key: failures}` of each reviewer that failed its work as it stands |
+| `should_review(task)` | `Reviewer` | true when it reviews this producer dependency, true by default |
 | `get_max_reviews()` | `Reviewer` | the limit, `max_reviews` by default |
-| `get_current_review_count()` | `Reviewer` | its highest round number, `0` when there is none |
-| `pending_failures()` | `Reviewer` | `{producer key: failures}` of each pending producer in its last round |
-| `limit_reached()` | `Reviewer` | true when a pending producer in its last round is at the limit |
-| `pending_elsewhere()` | `Reviewer` | the keys of its producers that are pending with another reviewer |
-| `review_is_wanted()` | `Reviewer` | true when no producer is pending anywhere and a new round is wanted |
-| `actioned_counts()` | `Reviewer` | `{producer key: actioned count}`, read when a review starts |
-| `write_review(failures, seen)` | `Reviewer` | writes the next round and returns its folder |
+| `get_fingerprints()` | `Reviewer` | `{producer key: fingerprint}`, read when a review starts |
+| `write_review(failures, fingerprints)` | `Reviewer` | writes the next round and returns its folder |
+| `review_folder` | `Reviewer` | its folder, with the rounds |
 
-`write_review` takes `{producer key: failures}`, where a producer that is left out passes, and `seen`, the result of
-`actioned_counts()` from the start of the review:
+`write_review` takes `{producer key: failures}`, where a producer that is left out passes, and the result of
+`get_fingerprints()`. A producer and a reviewer with a `run`:
 
 ```python
+class DraftReport(Producer, Task):
+    def review_fingerprint(self):
+        return fingerprint(REPORT)
+
+    def check(self):
+        return REPORT.exists()
+
+    def run(self):
+        write_the_report(fixing=self.get_review_failures())
+
+
 class ReviewReport(Reviewer, Task):
     dependencies = DraftReport
 
-    def check(self):
-        return not self.review_is_wanted()
-
     def run(self):
-        seen = self.actioned_counts()
-        self.write_review({key: review_the_report() for key in self.get_reviewed_keys()}, seen)
+        fingerprints = self.get_fingerprints()
+        self.write_review({key: review_the_report() for key in fingerprints}, fingerprints)
 ```
 
 ## How Winslow runs a review task
 
 - A batch that names a reviewer also takes its producers. Each producer is a full task of the batch: it has an outcome
   with its message and context, and the batch options apply to it, `force_run` and `force_success` included.
-- A run batch checks a producer and a reviewer each time, also when its status passes, because its review files can
-  change. In a run batch the producers are processed before their reviewer.
+- A run batch checks a producer and a reviewer each time, also when its status passes, because the work and the review
+  files can change. A batch processes the producers before their reviewer.
 - A producer and a reviewer have no [check TTL](sessions.md#trust-a-verified-success-check_ttl). After a restore, they
-  check their review files again.
+  check their reviews again.
 
 ## Read the files from a client
 
-An agent outside Winslow writes rounds and sets `actioned` by hand. The `review_files` read of a
+An agent outside Winslow writes the rounds of a reviewer by hand. The `review_files` read of a
 [served session](serve.md) gives it the absolute paths:
 
 ```json
 {"reviewer": {"folder": "/srv/story/.winslow/local/reviews/story-e6a45029/check-facts-1c9e04aa",
               "next_round": 3,
-              "actioned_counts": {"write-chapter-524b2a84": 2, "write-chapter-b8ab98ab": 1}},
+              "fingerprints": {"write-chapter-524b2a84": "9c2e41d0…",
+                               "write-chapter-b8ab98ab": "a1f37b52…"}},
  "producer": null}
 ```
 
-For a reviewer: its folder, the number of its next round, and the actioned counts to write as `seen`. The agent makes
-the folder when it is missing, writes the round into a temporary folder in it, then renames that to
-`review-<next_round>`. For a producer, an
-entry per reviewer: the last round number, the path of its own file in it, and whether it is pending or at the limit.
-The agent sets `actioned: true` in a pending file that is not at the limit.
+For a reviewer: its folder, the number of its next round, and the fingerprint to write into the file of each
+producer, in quotes. The agent makes the folder when it is missing, writes the round into a temporary folder in it,
+then renames that to `review-<next_round>`. For a producer, an entry per reviewer: the last round number, the path of
+its own file in it, and the state.
 
 The `dependency_statuses` read returns the live status of each dependency of a task, so a reviewer reads its producers.

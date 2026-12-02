@@ -1,6 +1,6 @@
 """Reviews: reviewer tasks review the work of producer tasks. The relation comes
-from the dependencies, the paths from identity keys, a fix reopens every
-reviewer of the producer, and each status is the answer of the task's own gate
+from the dependencies, the paths from identity keys, a change of the work asks
+every reviewer of the producer again, and each status is the answer of the task's own gate
 and check. The reads serve the files over the local client, the websocket and
 MCP."""
 
@@ -16,8 +16,9 @@ from winslow.client.websocket import RemoteAppClient
 from winslow.conf import settings
 from winslow.constants import Mode
 from winslow.exceptions import MisconfigurationError, ReviewCycleError
-from winslow.review import ReviewFolder
+from winslow.review import ReviewFolder, fingerprint
 from winslow.session import Session, SessionRegistry
+from winslow.task.status import PASSING_STATUSES as PASSING
 from winslow.task.status import TaskStatus as S
 
 from harness import TOKEN, build_workflow, workflow_repo
@@ -74,30 +75,48 @@ class Story:
         outcomes = self.submit(action, *labels, **kwargs)
         return {label: outcome.status for label, outcome in outcomes.items()}
 
-    def round(self, reviewer, number, files, seen=0):
+    def round(self, reviewer, number, files, fingerprint=None):
         """Write a round of the reviewer by hand. files maps a producer label to
-        its failures, or to (failures, actioned). Return {label: path}."""
+        its failures, or to (failures, actioned). The file holds the fingerprint
+        of its producer as it stands, unless one is given. Return {label: path}."""
         folder = self[reviewer].review_folder.round_path(number)
         folder.mkdir(parents=True, exist_ok=True)
         paths = {}
         for label, value in files.items():
             failures, actioned = value if isinstance(value, tuple) else (value, False)
             paths[label] = folder / f"{self.key(label)}.yaml"
-            data = {"failures": failures, "actioned": actioned, "seen": seen}
+            read = fingerprint or self[label].review_fingerprint()
+            data = {"failures": failures, "actioned": actioned, "fingerprint": read}
             paths[label].write_text(yaml.safe_dump(data))
         return paths
 
-    def write(self, *chapters):
+    def state(self, reviewer, producer):
+        """Return the state of the producer with the reviewer, from the
+        review_files read."""
+        files = self.client.review_files(self.key(producer))
+        return files.producer[self.key(reviewer)].state
+
+    def write(self, *chapters, text="done"):
         for label in chapters:
             path = self.root / "work" / f"chapter-{label[-2]}.md"
             path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text("done")
+            path.write_text(text)
+
+
+def reviewed(story, reviewer):
+    """Return the keys of the producers that the reviewer reviews."""
+    return tuple(task.identity_key for task in story[reviewer].reviewed_tasks)
+
+
+def reviewers(story, producer):
+    """Return the keys of the reviewers of the producer."""
+    return tuple(task.identity_key for task in story[producer].reviewers)
 
 
 def passing(story, reviewer):
     """Let the reviewer pass every producer in a new round."""
     task = story[reviewer]
-    return task.write_review({}, task.actioned_counts())
+    return task.write_review({}, task.get_fingerprints())
 
 
 # --- the relation and the paths ----------------------------------------------------
@@ -106,13 +125,11 @@ def passing(story, reviewer):
 def test_a_reviewer_reviews_its_producer_dependencies(project):
     story = Story(project)
 
-    assert story["check-facts"].get_reviewed_keys() == tuple(
-        story.key(c) for c in CHAPTERS
-    )
-    assert story["check-outline"].get_reviewed_keys() == (story.key("write-outline"),)
-    # check-facts depends on the outline but declines it in reviews(task); the
+    assert reviewed(story, "check-facts") == tuple(story.key(c) for c in CHAPTERS)
+    assert reviewed(story, "check-outline") == (story.key("write-outline"),)
+    # check-facts depends on the outline but declines it in should_review(task); the
     # plain fetch-sources and the skipped shadow-check take no part.
-    assert story["write-chapter (1)"].get_reviewer_keys() == (
+    assert reviewers(story, "write-chapter (1)") == (
         story.key("check-facts"),
         story.key("check-style"),
     )
@@ -124,8 +141,8 @@ def test_a_group_dependency_and_a_reviewer_dependency_keep_pipeline_order(projec
 
     # audit-outline names the outline through its group and depends on
     # check-outline, a reviewer that it does not review.
-    assert story["audit-outline"].get_reviewed_keys() == (story.key("write-outline"),)
-    assert story["write-outline"].get_reviewer_keys() == (
+    assert reviewed(story, "audit-outline") == (story.key("write-outline"),)
+    assert reviewers(story, "write-outline") == (
         story.key("check-outline"),
         story.key("audit-outline"),
     )
@@ -149,18 +166,37 @@ def test_the_paths_come_from_the_identity_keys(project):
 # --- the statuses ------------------------------------------------------------------
 
 
-def test_no_round_asks_each_reviewer_and_leaves_the_producers_their_own_check(project):
+def test_a_reviewer_waits_until_its_producers_are_complete(project):
     story = Story(project)
     story.write("write-chapter (1)")
 
-    statuses = story.statuses("check", "check-facts", "check-style")
+    outcomes = story.submit("check", "check-facts", "check-style")
 
-    assert statuses == {
-        "check-facts": "ACTION_REQUIRED",
-        "check-style": "ACTION_REQUIRED",
+    assert {label: outcome.status for label, outcome in outcomes.items()} == {
+        "check-facts": "BLOCKED",
+        "check-style": "BLOCKED",
         "write-chapter (1)": "COMPLETED",
         "write-chapter (2)": "FAILED",
     }
+    facts = outcomes["check-facts"]
+    assert facts.signal_message == ("waiting for producers: write-chapter (2) (FAILED)")
+    assert facts.signal_context == {"tasks": [story.key(CHAPTERS[1])]}
+
+
+def test_no_round_asks_each_reviewer_for_a_review(project):
+    story = Story(project)
+    story.write(*CHAPTERS)
+
+    outcomes = story.submit("check", "check-facts", "check-style")
+
+    assert {label: outcome.status for label, outcome in outcomes.items()} == {
+        "check-facts": "ACTION_REQUIRED",
+        "check-style": "ACTION_REQUIRED",
+        **dict.fromkeys(CHAPTERS, "COMPLETED"),
+    }
+    facts = outcomes["check-facts"]
+    assert facts.signal_message == "the work is not reviewed as it stands"
+    assert facts.signal_context == {"tasks": [story.key(c) for c in CHAPTERS]}
 
 
 def test_a_failure_asks_the_producer_and_holds_both_reviewers(project):
@@ -179,27 +215,34 @@ def test_a_failure_asks_the_producer_and_holds_both_reviewers(project):
         "failures": {story.key("check-facts"): [FAILURE]}
     }
     assert outcomes[CHAPTERS[1]].status == "COMPLETED"
-    facts, style = outcomes["check-facts"], outcomes["check-style"]
-    assert (facts.status, facts.signal_message) == ("BLOCKED", "1 tasks to fix")
-    assert facts.signal_context == {"pending": {story.key(CHAPTERS[0]): 1}}
-    # The style reviewer waits: the chapter is about to change.
-    assert (style.status, style.signal_message) == (
-        "BLOCKED",
-        "waiting for another reviewer",
-    )
-    assert style.signal_context == {"tasks": [story.key(CHAPTERS[0])]}
-    # A gate without the waiting row still does not review a changing chapter.
-    assert not story["check-style"].review_is_wanted()
+    # Both reviewers wait: the chapter is about to change. The style reviewer
+    # has no round yet, and does not review a chapter that changes.
+    for reviewer in ("check-facts", "check-style"):
+        waiting = outcomes[reviewer]
+        assert (waiting.status, waiting.signal_message) == (
+            "BLOCKED",
+            "waiting for producers: write-chapter (1) (ACTION REQUIRED)",
+        )
+        assert waiting.signal_context == {"tasks": [story.key(CHAPTERS[0])]}
+    assert story.state("check-facts", CHAPTERS[0]) == "fix"
 
 
-def test_a_fix_reopens_every_reviewer_of_the_producer(project):
+def test_two_reviewers_fail_one_producer(project):
     story = Story(project)
     story.write(*CHAPTERS)
-    passing(story, "check-style")
     story.round("check-facts", 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
+    story.round("check-style", 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
 
-    story[CHAPTERS[0]].mark_actioned()
+    outcomes = story.submit("check", "check-facts", "check-style")
 
+    assert outcomes[CHAPTERS[0]].signal_context == {
+        "failures": {
+            story.key("check-facts"): [FAILURE],
+            story.key("check-style"): [FAILURE],
+        }
+    }
+    # One change of the work answers both.
+    story.write(CHAPTERS[0], text="fixed")
     assert story.statuses("check", "check-facts", "check-style") == {
         **dict.fromkeys(CHAPTERS, "COMPLETED"),
         "check-facts": "ACTION_REQUIRED",
@@ -207,17 +250,156 @@ def test_a_fix_reopens_every_reviewer_of_the_producer(project):
     }
 
 
-def test_a_new_round_of_the_acting_reviewer_does_not_cancel_the_reopen(project):
+def test_the_gate_of_the_task_itself_runs_after_the_reviews(project):
+    story = Story(project)
+    passing(story, "check-outline")
+    passing(story, "audit-outline")
+    assert story.statuses("check", "write-outline") == {"write-outline": "COMPLETED"}
+
+    (project / "work").mkdir(exist_ok=True)
+    (project / "work" / "outline.hold").write_text("")
+    outcome = story.submit("check", "write-outline")["write-outline"]
+
+    assert (outcome.status, outcome.signal_message) == (
+        "BLOCKED",
+        "the outline is on hold",
+    )
+
+
+def test_a_change_of_the_work_answers_a_failure_and_asks_every_reviewer(project):
     story = Story(project)
     story.write(*CHAPTERS)
     passing(story, "check-style")
     story.round("check-facts", 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
-    story[CHAPTERS[0]].mark_actioned()
+
+    # The producer changes its work and writes no review file.
+    story.write(CHAPTERS[0], text="fixed")
+
+    outcomes = story.submit("check", "check-facts", "check-style")
+    assert {label: outcome.status for label, outcome in outcomes.items()} == {
+        **dict.fromkeys(CHAPTERS, "COMPLETED"),
+        "check-facts": "ACTION_REQUIRED",
+        "check-style": "ACTION_REQUIRED",
+    }
+    assert outcomes["check-style"].signal_context == {"tasks": [story.key(CHAPTERS[0])]}
+    assert story[CHAPTERS[0]].get_review_failures() == {}
+
+
+def test_actioned_on_the_same_work_waits_for_a_person(project):
+    story = Story(project)
+    story.write(*CHAPTERS)
+    passing(story, "check-style")
+    producer = story[CHAPTERS[0]]
+    path = story.round("check-facts", 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})[
+        CHAPTERS[0]
+    ]
+
+    # The producer leaves its work as it is, and sets actioned in the file.
+    path.write_text(path.read_text().replace("actioned: false", "actioned: true"))
+    outcomes = story.submit("check", "check-facts", "check-style")
+
+    blocked = outcomes[CHAPTERS[0]]
+    assert (blocked.status, blocked.signal_message) == (
+        "BLOCKED",
+        "actioned, but the work is the version that failed",
+    )
+    assert blocked.signal_context == {"failures": {story.key("check-facts"): [FAILURE]}}
+    assert story.state("check-facts", CHAPTERS[0]) == "declined"
+    assert {outcomes[r].status for r in ("check-facts", "check-style")} == {"BLOCKED"}
+
+    # A person finds the failure wrong and removes it from the file.
+    path.write_text(
+        yaml.safe_dump({**yaml.safe_load(path.read_text()), "failures": []})
+    )
+
+    assert producer.get_review_failures() == {}
+    assert story.statuses("check", "check-facts", "check-style") == {
+        **dict.fromkeys(CHAPTERS, "COMPLETED"),
+        "check-facts": "COMPLETED",
+        "check-style": "COMPLETED",
+    }
+
+
+def test_actioned_on_changed_work_asks_the_reviewer(project):
+    story = Story(project)
+    story.write(*CHAPTERS)
+    story.round("check-facts", 1, {CHAPTERS[0]: ([FAILURE], True), CHAPTERS[1]: []})
+
+    story.write(CHAPTERS[0], text="fixed")
+
+    assert story.state("check-facts", CHAPTERS[0]) == "review"
+
+
+def test_a_failure_is_open_again_when_the_work_goes_back(project):
+    story = Story(project)
+    story.write(*CHAPTERS)
+    story.round("check-facts", 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
+    story.write(CHAPTERS[0], text="fixed")
+    assert story[CHAPTERS[0]].get_review_failures() == {}
+    assert story.state("check-facts", CHAPTERS[0]) == "review"
+
+    story.write(CHAPTERS[0])
+
+    assert story[CHAPTERS[0]].get_review_failures() == {
+        story.key("check-facts"): [FAILURE]
+    }
+    assert story.statuses("check", CHAPTERS[0])[CHAPTERS[0]] == "ACTION_REQUIRED"
+
+
+def test_a_change_by_a_reviewer_asks_every_reviewer(project):
+    story = Story(project)
+    story.write(*CHAPTERS)
+    passing(story, "check-facts")
+    style = story["check-style"]
+
+    # The style reviewer rewords chapter 1 itself, and sends no failure.
+    fingerprints = style.get_fingerprints()
+    story.write(CHAPTERS[0], text="the citadel of Messina")
+    style.write_review({}, fingerprints)
+
+    # The fact reviewer did not read the new words. The style reviewer read the
+    # words before its change, so it reviews once more as well.
+    assert story.statuses("check", "check-facts", "check-style") == {
+        **dict.fromkeys(CHAPTERS, "COMPLETED"),
+        "check-facts": "ACTION_REQUIRED",
+        "check-style": "ACTION_REQUIRED",
+    }
+    passing(story, "check-facts")
+    passing(story, "check-style")
+    assert story.statuses("check", "check-facts", "check-style") == {
+        **dict.fromkeys(CHAPTERS, "COMPLETED"),
+        "check-facts": "COMPLETED",
+        "check-style": "COMPLETED",
+    }
+
+
+def test_a_change_by_hand_asks_every_reviewer_and_a_change_back_does_not(project):
+    story = Story(project)
+    story.write(*CHAPTERS)
+    passing(story, "check-facts")
+    passing(story, "check-style")
+    reviewers = ("check-facts", "check-style")
+
+    story.write(CHAPTERS[1], text="edited by a person")
+
+    assert [story.state(r, CHAPTERS[1]) for r in reviewers] == ["review", "review"]
+    assert [story.state(r, CHAPTERS[0]) for r in reviewers] == ["passed", "passed"]
+
+    story.write(CHAPTERS[1])
+
+    assert [story.state(r, CHAPTERS[1]) for r in reviewers] == ["passed", "passed"]
+
+
+def test_a_new_round_of_one_reviewer_leaves_the_other_asked(project):
+    story = Story(project)
+    story.write(*CHAPTERS)
+    passing(story, "check-style")
+    story.round("check-facts", 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
+    story.write(CHAPTERS[0], text="fixed")
 
     passing(story, "check-facts")
 
-    # The count spans every round, so the fix still asks the style reviewer.
-    assert story["check-style"].actioned_counts()[story.key(CHAPTERS[0])] == 1
+    # The style reviewer holds the fingerprint of the work before the fix.
     assert story.statuses("check", "check-facts", "check-style") == {
         **dict.fromkeys(CHAPTERS, "COMPLETED"),
         "check-facts": "COMPLETED",
@@ -227,119 +409,156 @@ def test_a_new_round_of_the_acting_reviewer_does_not_cancel_the_reopen(project):
     assert story.statuses("check", "check-style")["check-style"] == "COMPLETED"
 
 
-def test_a_count_that_differs_from_seen_asks_for_a_round(project):
+def test_a_file_with_another_fingerprint_asks_for_a_review(project):
     story = Story(project)
-    # seen is higher than the count: a reviewer that held an actioned file
-    # dropped out. The review is out of date as well.
-    story.round("check-style", 1, {CHAPTERS[0]: [], CHAPTERS[1]: []}, seen=3)
+    story.round(
+        "check-style", 1, {CHAPTERS[0]: [], CHAPTERS[1]: []}, fingerprint="other"
+    )
 
-    assert story["check-style"].review_is_wanted()
+    assert story.state("check-style", CHAPTERS[0]) == "review"
 
 
-def test_a_producer_with_no_file_in_the_last_round_asks_for_a_round(project):
+def test_a_producer_with_no_file_in_the_last_round_asks_for_a_review(project):
     story = Story(project)
     story.write(*CHAPTERS)
     story.round("check-facts", 1, {CHAPTERS[0]: []})
 
     assert story.statuses("check", "check-facts")["check-facts"] == "ACTION_REQUIRED"
+    assert story.state("check-facts", CHAPTERS[1]) == "review"
 
 
-def test_an_action_during_a_review_asks_for_the_next_round(project):
-    story = Story(project)
-    reviewer = story["check-facts"]
-    story.round("check-style", 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
-
-    seen = reviewer.actioned_counts()
-    story[CHAPTERS[0]].mark_actioned()
-    reviewer.write_review({}, seen)
-
-    # The round saw the count before the action, so the fix is not reviewed yet.
-    assert reviewer.review_is_wanted()
-
-
-def test_a_reopen_can_pass_the_own_limit_of_a_reviewer(project):
-    story = Story(project)
-    style = story["check-style"]
-    passing(story, "check-style")
-    passing(story, "check-style")
-    story.round("check-facts", 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
-    story[CHAPTERS[0]].mark_actioned()
-
-    # check-style allows two rounds with failures; it had none, so it reviews.
-    assert style.review_is_wanted()
-    assert passing(story, "check-style").name == "review-3"
-
-
-def test_a_file_without_failures_does_not_count_as_actioned(project):
-    story = Story(project)
-    story.round("check-facts", 1, {CHAPTERS[0]: ([], True), CHAPTERS[1]: []})
-
-    assert story["check-style"].actioned_counts() == dict.fromkeys(
-        (story.key(c) for c in CHAPTERS), 0
-    )
-
-
-def test_the_limit_counts_the_rounds_with_failures_for_one_producer(project):
+def test_a_change_during_a_review_asks_for_the_next_review(project):
     story = Story(project)
     story.write(*CHAPTERS)
-    # check-style allows two rounds with failures. Its first round passes, so
-    # only rounds 2 and 3 count, and chapter 2 never failed.
+    reviewer = story["check-facts"]
+
+    fingerprints = reviewer.get_fingerprints()
+    story.write(CHAPTERS[0], text="changed during the review")
+    reviewer.write_review({}, fingerprints)
+
+    # The round read the work before the change, so the change is not reviewed.
+    assert story.state("check-facts", CHAPTERS[0]) == "review"
+    assert story.state("check-facts", CHAPTERS[1]) == "passed"
+
+
+def test_a_reviewer_with_no_producer_is_complete(project):
+    story = Story(project)
+
+    assert story.statuses("check", "review-retired") == {"review-retired": "COMPLETED"}
+    assert story["review-retired"].get_fingerprints() == {}
+
+
+# --- the limit ---------------------------------------------------------------------
+
+
+def test_a_round_for_one_producer_is_no_review_of_the_other(project):
+    story = Story(project)
+    story.write(*CHAPTERS)
+    style = story["check-style"]
+    passing(story, "check-style")
+    story.write(CHAPTERS[0], text="changed")
+    passing(story, "check-style")
+
+    # check-style allows two reviews. Its second round read a new chapter 1,
+    # and repeats the file of chapter 2.
+    counts = [style._review_count(story[chapter]) for chapter in CHAPTERS]
+    assert counts == [2, 1]
+    # Chapter 1 is at the limit, and its last file passed the work as it
+    # stands, so the reviewer is complete.
+    assert story.state("check-style", CHAPTERS[0]) == "passed"
+    assert story.statuses("check", "check-style")["check-style"] == "COMPLETED"
+
+
+def test_a_person_raises_the_limit_to_allow_one_more_review(project, monkeypatch):
+    story = Story(project)
+    story.write(*CHAPTERS)
+    style = story["check-style"]
+    passing(story, "check-style")
+    story.write(CHAPTERS[0], text="changed")
+    passing(story, "check-style")
+    story.write(CHAPTERS[0], text="changed again")
+
+    outcomes = story.submit("check", "check-style")
+    assert outcomes["check-style"].status == "BLOCKED"
+    assert outcomes["check-style"].signal_message == "the limit is reached"
+    assert outcomes["check-style"].signal_context == {"tasks": [story.key(CHAPTERS[0])]}
+    # The chapter has no open failure, so it keeps its own check.
+    assert outcomes[CHAPTERS[0]].status == "COMPLETED"
+    assert story.state("check-style", CHAPTERS[0]) == "limit"
+
+    monkeypatch.setattr(type(style), "max_reviews", 3)
+
+    assert story.statuses("check", "check-style")["check-style"] == "ACTION_REQUIRED"
+
+
+def test_rounds_that_all_repeat_reach_the_limit(project):
+    story = Story(project)
+    story.write(*CHAPTERS)
+    facts = story["check-facts"]
+    fingerprints = facts.get_fingerprints()
+    story.write(CHAPTERS[0], text="edited by a person")
+
+    # An agent writes each round with the fingerprints of the round before, so
+    # no round reads the edit.
+    for _ in range(5):
+        facts.write_review({}, fingerprints)
+
+    counts = [facts._review_count(story[chapter]) for chapter in CHAPTERS]
+    assert counts == [5, 5]
+    assert story.statuses("check", "check-facts")["check-facts"] == "BLOCKED"
+
+
+def test_a_reviewer_that_changes_the_work_each_round_reaches_the_limit(project):
+    story = Story(project)
+    story.write(*CHAPTERS)
+    facts = story["check-facts"]
+    assert facts.get_max_reviews() == 5
+
+    # The fact reviewer rewords chapter 1 in each of its five reviews.
+    for number in range(5):
+        fingerprints = facts.get_fingerprints()
+        story.write(CHAPTERS[0], text=f"reworded {number}")
+        facts.write_review({}, fingerprints)
+
+    outcomes = story.submit("check", "check-facts")
+
+    assert outcomes["check-facts"].status == "BLOCKED"
+    assert outcomes["check-facts"].signal_message == "the limit is reached"
+    assert outcomes["check-facts"].signal_context == {"tasks": [story.key(CHAPTERS[0])]}
+    # Chapter 2 did not change: its five files are one review.
+    counts = [facts._review_count(story[chapter]) for chapter in CHAPTERS]
+    assert counts == [5, 1]
+    assert {outcomes[chapter].status for chapter in CHAPTERS} == {"COMPLETED"}
+
+
+def test_failures_at_the_limit_wait_for_a_person(project):
+    story = Story(project)
+    story.write(*CHAPTERS)
+    # check-style allows two reviews. Chapter 1 has three: a round with
+    # failures is a review, also when the work is the same. Chapter 2 has one.
     story.round("check-style", 1, {CHAPTERS[0]: [], CHAPTERS[1]: []})
-    story.round("check-style", 2, {CHAPTERS[0]: ([FAILURE], True), CHAPTERS[1]: []})
+    story.round("check-style", 2, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
     story.round("check-style", 3, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
 
     outcomes = story.submit("check", "check-style")
 
-    assert outcomes[CHAPTERS[0]].status == "BLOCKED"
-    assert outcomes[CHAPTERS[0]].signal_message == "a reviewer reached its limit"
+    blocked = outcomes[CHAPTERS[0]]
+    assert (blocked.status, blocked.signal_message) == (
+        "BLOCKED",
+        "a reviewer reached its limit",
+    )
+    assert blocked.signal_context == {"failures": {story.key("check-style"): [FAILURE]}}
     assert outcomes[CHAPTERS[1]].status == "COMPLETED"
-    assert outcomes["check-style"].signal_message == "the limit is reached"
+    assert outcomes["check-style"].signal_message == (
+        "waiting for producers: write-chapter (1) (BLOCKED)"
+    )
     style = story["check-style"]
-    assert (style.at_limit(story[CHAPTERS[0]]), style.at_limit(story[CHAPTERS[1]])) == (
-        True,
-        False,
-    )
-
-
-def test_mark_actioned_skips_a_file_at_the_limit_and_refuses_when_none_is_left(project):
-    story = Story(project)
-    style = story.round(
-        "check-style", 1, {CHAPTERS[0]: ([FAILURE], True), CHAPTERS[1]: []}
-    )
-    style = story.round("check-style", 2, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
-    facts = story.round("check-facts", 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
-    producer = story[CHAPTERS[0]]
-
-    assert producer.mark_actioned() == [facts[CHAPTERS[0]]]
-    assert yaml.safe_load(style[CHAPTERS[0]].read_text())["actioned"] is False
-    with pytest.raises(ReviewCycleError, match="reached the limit of their reviewer"):
-        producer.mark_actioned()
-
-
-def test_mark_actioned_names_one_reviewer(project):
-    story = Story(project)
-    style = story.round("check-style", 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
-    facts = story.round("check-facts", 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
-    producer = story[CHAPTERS[0]]
-
-    assert producer.mark_actioned(story.key("check-style")) == [style[CHAPTERS[0]]]
-    assert yaml.safe_load(facts[CHAPTERS[0]].read_text())["actioned"] is False
-    with pytest.raises(ReviewCycleError, match="'nope' is not a reviewer of this task"):
-        producer.mark_actioned("nope")
-    with pytest.raises(ReviewCycleError, match="found no pending file"):
-        story[CHAPTERS[1]].mark_actioned()
-
-
-def test_a_reviewer_with_no_producer_completes_on_an_empty_round(project):
-    story = Story(project)
-    reviewer = story["review-retired"]
-
-    assert story.statuses("check", "review-retired") == {
-        "review-retired": "ACTION_REQUIRED"
-    }
-    assert list(passing(story, "review-retired").iterdir()) == []
-    assert story.statuses("check", "review-retired") == {"review-retired": "COMPLETED"}
-    assert reviewer.get_reviewed_keys() == ()
+    counts = [style._review_count(story[chapter]) for chapter in CHAPTERS]
+    assert counts == [3, 1]
+    assert [story.state("check-style", chapter) for chapter in CHAPTERS] == [
+        "limit",
+        "passed",
+    ]
 
 
 # --- the files ---------------------------------------------------------------------
@@ -349,17 +568,22 @@ def test_a_reviewer_with_no_producer_completes_on_an_empty_round(project):
     "text, problem",
     [
         ("", "is empty"),
-        ("failures: []\nactioned: false\n", "has no seen - write the actioned count"),
-        ("failures: []\nseen: -1\n", "has seen: -1"),
-        ("failures: [one]\nseen: 0\n", "has a failure that is not a mapping"),
+        ("failures: []\nactioned: false\n", "has no fingerprint - write the"),
+        # A file of Winslow 0.9 holds seen, and no fingerprint.
+        ("failures: []\nseen: 2\n", 'has no fingerprint .* add fingerprint: ""'),
+        # YAML reads unquoted digits as a number.
+        ("failures: []\nfingerprint: 17\n", "has fingerprint: 17, which is not text"),
+        ("failures: [one]\nfingerprint: a\n", "has a failure that is not a mapping"),
         (
-            "failures: []\nseen: 0\nnote: !!binary aGk=\n",
+            "failures: []\nfingerprint: a\nnote: !!binary aGk=\n",
             "holds a value that is not JSON data",
         ),
         ("failures: [\n", "is unreadable"),
     ],
 )
-def test_a_malformed_file_errors_its_producer_and_its_reviewer(project, text, problem):
+def test_a_malformed_file_errors_its_producer_and_holds_its_reviewer(
+    project, text, problem
+):
     story = Story(project)
     story.write(*CHAPTERS)
     path = story.round("check-facts", 1, {CHAPTERS[0]: [], CHAPTERS[1]: []})[
@@ -369,14 +593,15 @@ def test_a_malformed_file_errors_its_producer_and_its_reviewer(project, text, pr
 
     statuses = story.statuses("check", "check-facts")
 
-    assert (statuses[CHAPTERS[0]], statuses["check-facts"]) == ("ERROR", "ERROR")
+    assert (statuses[CHAPTERS[0]], statuses["check-facts"]) == ("ERROR", "BLOCKED")
     assert statuses[CHAPTERS[1]] == "COMPLETED"
     with pytest.raises(ReviewCycleError, match=problem):
-        story[CHAPTERS[0]].review_failures()
+        story[CHAPTERS[0]].get_review_failures()
 
 
 def test_only_round_folders_count_and_a_stray_file_is_reported(project, caplog):
     story = Story(project)
+    story.write(*CHAPTERS)
     passing(story, "check-facts")
     folder = story["check-facts"].review_folder.path
     (folder / ".review-2.abc.tmp").mkdir()
@@ -384,12 +609,12 @@ def test_only_round_folders_count_and_a_stray_file_is_reported(project, caplog):
     (folder / "review-5.yaml").write_text("failures: []")
     stray = folder / "review-1" / "write-chapter-renamed.yaml"
     stray.write_text(
-        yaml.safe_dump({"failures": [FAILURE], "actioned": False, "seen": 0})
+        yaml.safe_dump({"failures": [FAILURE], "actioned": False, "fingerprint": "a"})
     )
 
     with caplog.at_level("WARNING"):
-        assert story["check-facts"].get_current_review_count() == 1
-        story["check-facts"].review_is_wanted()
+        assert story["check-facts"].review_folder.last_round == 1
+        story.statuses("check", "check-facts")
 
     assert any(
         "write-chapter-renamed.yaml has failures" in r.getMessage()
@@ -402,46 +627,131 @@ def test_write_review_checks_its_arguments_and_refuses_a_second_writer(
 ):
     story = Story(project)
     reviewer = story["check-facts"]
-    seen = reviewer.actioned_counts()
+    fingerprints = reviewer.get_fingerprints()
 
     with pytest.raises(ReviewCycleError, match="does not review"):
-        reviewer.write_review({story.key("write-outline"): []}, seen)
-    with pytest.raises(ReviewCycleError, match="takes seen as a whole number"):
+        reviewer.write_review({story.key("write-outline"): []}, fingerprints)
+    with pytest.raises(ReviewCycleError, match="takes a fingerprint as text"):
         reviewer.write_review({}, {})
-    with pytest.raises(ReviewCycleError, match="takes seen as a whole number"):
-        reviewer.write_review({}, {**seen, story.key(CHAPTERS[0]): "x"})
+    with pytest.raises(ReviewCycleError, match="takes a fingerprint as text"):
+        reviewer.write_review({}, {**fingerprints, story.key(CHAPTERS[0]): 1})
     with pytest.raises(ReviewCycleError, match="takes a list of mappings"):
-        reviewer.write_review({story.key(CHAPTERS[0]): ["a reason"]}, seen)
+        reviewer.write_review({story.key(CHAPTERS[0]): ["a reason"]}, fingerprints)
 
-    first = reviewer.write_review({story.key(CHAPTERS[0]): [FAILURE]}, seen)
+    first = reviewer.write_review({story.key(CHAPTERS[0]): [FAILURE]}, fingerprints)
     # A second writer that still sees no round.
     monkeypatch.setattr(ReviewFolder, "last_round", property(lambda self: 0))
     with pytest.raises(ReviewCycleError, match="another writer wrote it first"):
-        reviewer.write_review({}, seen)
+        reviewer.write_review({}, fingerprints)
     assert sorted(p.name for p in first.parent.iterdir()) == ["review-1"]
 
 
-def test_a_rewrite_keeps_the_mode_and_the_other_keys(project):
+def test_a_round_file_has_the_default_mode(project):
     story = Story(project)
-    path = story.round("check-facts", 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})[
-        CHAPTERS[0]
-    ]
-    path.write_text(path.read_text() + "by: eve\n")
-    path.chmod(0o640)
-
-    story[CHAPTERS[0]].mark_actioned()
-
-    assert stat.S_IMODE(path.stat().st_mode) == 0o640
-    assert yaml.safe_load(path.read_text()) == {
-        "failures": [FAILURE],
-        "actioned": True,
-        "seen": 0,
-        "by": "eve",
-    }
     umask = os.umask(0)
     os.umask(umask)
+
     fresh = passing(story, "check-style") / f"{story.key(CHAPTERS[0])}.yaml"
+
     assert stat.S_IMODE(fresh.stat().st_mode) == 0o666 & ~umask
+    assert yaml.safe_load(fresh.read_text()) == {
+        "failures": [],
+        "actioned": False,
+        "fingerprint": story[CHAPTERS[0]].review_fingerprint(),
+    }
+
+
+# --- the fingerprint ---------------------------------------------------------------
+
+
+def test_a_fingerprint_that_is_not_text_is_refused(project, monkeypatch):
+    story = Story(project)
+    passing(story, "check-facts")
+    chapter = type(story[CHAPTERS[0]])
+    monkeypatch.setattr(chapter, "review_fingerprint", lambda self: 3)
+
+    with pytest.raises(ReviewCycleError, match="returned 3, which is not text"):
+        story["check-facts"].get_fingerprints()
+    with pytest.raises(ReviewCycleError, match="returned 3, which is not text"):
+        story[CHAPTERS[0]].get_review_failures()
+    assert story.statuses("check", "check-facts") == {
+        **dict.fromkeys(CHAPTERS, "ERROR"),
+        "check-facts": "BLOCKED",
+    }
+
+
+def test_fingerprint_follows_the_content_and_not_the_place(tmp_path):
+    first, second = tmp_path / "first", tmp_path / "second"
+    for root in (first, second):
+        (root / "book" / "part").mkdir(parents=True)
+        (root / "book" / "part" / "one.md").write_text("one")
+        (root / "book" / "two.md").write_text("two")
+        (root / "notes.md").write_text("notes")
+
+    def read(root):
+        return fingerprint(root / "notes.md", root / "book", root / "absent")
+
+    before = read(first)
+    assert len(before) == 64
+    # The same content in another place.
+    assert read(second) == before
+
+    (first / "book" / "part" / "one.md").write_text("ONE")
+    changed = read(first)
+    (first / "book" / "part" / "one.md").write_text("one")
+    (first / "book" / "two.md").rename(first / "book" / "three.md")
+    renamed = read(first)
+
+    assert len({before, changed, renamed}) == 3
+    assert fingerprint(first / "book", first / "notes.md") != fingerprint(
+        first / "notes.md", first / "book"
+    )
+
+
+def test_fingerprint_tells_similar_inputs_apart(tmp_path):
+    def file(name, text):
+        path = tmp_path / name
+        path.write_text(text)
+        return path
+
+    def directory(name, files):
+        path = tmp_path / name
+        path.mkdir()
+        for file_name, text in files.items():
+            (path / file_name).write_text(text)
+        return path
+
+    empty_file, empty_directory = file("empty", ""), directory("none", {})
+    inputs = [
+        (file("ab", "ab"), file("c", "c")),
+        (file("a", "a"), file("bc", "bc")),
+        (empty_file,),
+        (empty_directory,),
+        (tmp_path / "absent",),
+        (file("word", "missing"),),
+        # A file inside a directory, and the same file after the directory.
+        (directory("holds", {"file": "x"}),),
+        (empty_directory, file("x", "x")),
+    ]
+
+    assert len({fingerprint(*paths) for paths in inputs}) == len(inputs)
+    with pytest.raises(ReviewCycleError, match="got no path"):
+        fingerprint()
+
+
+def test_fingerprint_follows_a_link_and_names_a_path_it_cannot_read(tmp_path):
+    (tmp_path / "shared").mkdir()
+    (tmp_path / "shared" / "one.md").write_text("one")
+    (tmp_path / "book").mkdir()
+    (tmp_path / "book" / "part").symlink_to(tmp_path / "shared")
+
+    before = fingerprint(tmp_path / "book")
+    (tmp_path / "shared" / "one.md").write_text("ONE")
+
+    assert fingerprint(tmp_path / "book") != before
+    (tmp_path / "book" / "gone.md").symlink_to(tmp_path / "nowhere")
+    with pytest.raises(ReviewCycleError, match="cannot read .*book"):
+        fingerprint(tmp_path / "book")
 
 
 # --- the startup checks ------------------------------------------------------------
@@ -451,8 +761,13 @@ def test_a_rewrite_keeps_the_mode_and_the_other_keys(project):
     "workflow, named",
     [
         ("both-mixins", "SelfReviewing is both a Producer and a Reviewer"),
+        ("wrong-order", "Draft declares Producer after Task"),
         ("ttl-set", "Trusted is a review task and sets check_ttl = 60"),
         ("premier-producer", "Setup is a premier Producer"),
+        (
+            "no-fingerprint",
+            "Draft is a Producer and does not define review_fingerprint",
+        ),
         ("forgotten-mixin", "CheckDraft is a Reviewer, and none of its dependencies"),
     ],
 )
@@ -504,11 +819,47 @@ def test_a_producer_and_a_reviewer_with_a_run_go_round(project):
 
     assert second == {"draft-report": "COMPLETED", "review-report": "COMPLETED"}
     reviewer, producer = story["review-report"], story["draft-report"]
-    files = reviewer.files_of(producer)
-    assert [(f.failures != [], f.actioned, f.seen) for f in files] == [
-        (True, True, 0),
-        (False, False, 1),
+    files = reviewer.review_folder.files(producer.identity_key)
+    # The run of the producer changed the draft, and wrote no review file.
+    assert [(f.failures != [], f.actioned) for f in files] == [
+        (True, False),
+        (False, False),
     ]
+    # The second round read the draft that answered the first.
+    assert files[0].fingerprint != files[1].fingerprint == producer.review_fingerprint()
+
+
+def test_a_reviewer_with_a_run_that_changes_the_work_runs_one_more_round(project):
+    story = Story(project)
+    assert story.statuses("run", "review-report")["review-report"] == "COMPLETED"
+    (project / "work" / "report-reworded.txt").write_text("a reworded draft")
+    (project / "work" / "report.txt").write_text("a draft that a person edited")
+
+    # The run reads the edited draft and rewords it, so its round is out of
+    # date when its check follows.
+    first = story.submit("run", "review-report")
+    second = story.statuses("run", "review-report")
+
+    assert first["review-report"].status == "FAILED"
+    assert (
+        first["review-report"].signal_message == "the work is not reviewed as it stands"
+    )
+    assert second == {"draft-report": "COMPLETED", "review-report": "COMPLETED"}
+    assert story["review-report"].review_folder.last_round == 3
+
+
+def test_a_probe_of_a_reviewer_checks_its_producers_first(project):
+    assert Story(project).statuses("run", "review-report") == {
+        "draft-report": "COMPLETED",
+        "review-report": "COMPLETED",
+    }
+
+    # A new session has no status yet. The run of ship probes the reviewer,
+    # which is outside the batch, and the reviewer checks its producer.
+    later = Story(project)
+
+    assert later.statuses("run", "ship") == {"ship": "COMPLETED"}
+    assert later.workflow.store[later["draft-report"]] in PASSING
 
 
 def test_a_producer_that_passed_is_checked_again_in_a_run_batch(project):
@@ -517,7 +868,9 @@ def test_a_producer_that_passed_is_checked_again_in_a_run_batch(project):
     story.round("review-report", 1, {"draft-report": [FAILURE]})
 
     assert story.statuses("run", "draft-report") == {"draft-report": "COMPLETED"}
-    assert story["review-report"].last_file_of(story["draft-report"]).actioned is True
+    # The run changed the draft, so the failure is answered.
+    assert story["draft-report"].get_review_failures() == {}
+    assert story.state("review-report", "draft-report") == "review"
 
 
 def test_a_review_task_ignores_the_check_ttl_and_rechecks_after_a_restore(
@@ -545,7 +898,7 @@ def test_a_review_task_ignores_the_check_ttl_and_rechecks_after_a_restore(
 # --- the review_files read -----------------------------------------------------------
 
 
-def test_review_files_serves_the_paths_and_the_counts(project):
+def test_review_files_serves_the_paths_and_the_fingerprints(project):
     story = Story(project)
     story.round("check-style", 1, {CHAPTERS[0]: ([FAILURE], True), CHAPTERS[1]: []})
     story.round("check-style", 2, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
@@ -558,26 +911,21 @@ def test_review_files_serves_the_paths_and_the_counts(project):
     assert reviewer.producer is None
     assert reviewer.reviewer.folder == str(style.review_folder.path.resolve())
     assert reviewer.reviewer.next_round == 3
-    assert reviewer.reviewer.actioned_counts == {
-        story.key(CHAPTERS[0]): 1,
-        story.key(CHAPTERS[1]): 0,
+    assert reviewer.reviewer.fingerprints == {
+        story.key(c): story[c].review_fingerprint() for c in CHAPTERS
     }
     assert producer.reviewer is None
     with_style, with_facts = (
         producer.producer[story.key(r)] for r in ("check-style", "check-facts")
     )
-    assert (with_style.round, with_style.pending, with_style.at_limit) == (
-        2,
-        True,
-        True,
-    )
+    assert (with_style.round, with_style.state) == (2, "limit")
     assert with_style.path == str(
         (style.review_folder.round_path(2) / f"{story.key(CHAPTERS[0])}.yaml").resolve()
     )
-    assert (with_facts.round, with_facts.path, with_facts.pending) == (
+    assert (with_facts.round, with_facts.path, with_facts.state) == (
         None,
         None,
-        False,
+        "review",
     )
     assert (plain.reviewer, plain.producer) == (None, None)
 
@@ -602,7 +950,29 @@ def test_the_websocket_and_mcp_serve_review_files(project):
 
     assert remote == local
     assert served["reviewer"] is None
-    assert served["producer"][story.key("check-facts")]["pending"] is True
+    assert served["producer"][story.key("check-facts")]["state"] == "fix"
+
+
+def test_the_websocket_and_mcp_serve_the_fingerprints_of_a_reviewer(project):
+    story = Story(project)
+    story.write(*CHAPTERS)
+    key = story.key("check-facts")
+    expected = {story.key(c): story[c].review_fingerprint() for c in CHAPTERS}
+
+    process = ServedProcess(story.registry).start()
+    client = RemoteAppClient(process.url, token=TOKEN).connect()
+    try:
+        remote = client.session(story.session.session_id).review_files(key)
+    finally:
+        client.close()
+        process.stop()
+    (served,) = call_tools(
+        mcp_app(story.registry),
+        [("review_files", {"session_id": story.session.session_id, "task_key": key})],
+    )
+
+    assert remote.reviewer.fingerprints == expected
+    assert served["reviewer"]["fingerprints"] == expected
 
 
 def test_dependency_statuses_serves_the_producers_of_a_reviewer(project):

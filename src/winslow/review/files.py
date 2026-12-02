@@ -5,15 +5,17 @@ A round is a folder named ``review-<n>`` with one file for each producer::
 
       failures:          # a list of mappings, empty when the producer passed
         - says: "chapter 2 kills Mara, chapter 3 has her at the wedding"
-      actioned: false    # the producer sets true after it changed its work
-      seen: 2            # the actioned count of the producer at the review
+      actioned: false    # the producer sets true when it leaves the work
+                         # as it is: a person then decides
+      fingerprint: "9c2e41d0"    # of the producer when the review started
+
+The reviewer writes each round one time. A producer changes only actioned.
 """
 
 import errno
 import os
 import re
 import shutil
-import stat
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -24,18 +26,13 @@ from winslow.exceptions import MisconfigurationError, ReviewCycleError, json_dat
 
 FILE_FORM = (
     "a review file holds a mapping with a failures list of mappings, a boolean "
-    "actioned and a whole number seen, for example 'failures: []', "
-    "'actioned: false', 'seen: 0'"
+    "actioned and a text fingerprint, for example 'failures: []', "
+    "'actioned: false', 'fingerprint: \"9c2e41d0\"'"
 )
 
 # Only a folder with this name is a round. The number has no leading zero, so
 # two names cannot give the same number.
 ROUND_NAME = re.compile(r"review-([1-9][0-9]*)")
-
-
-def is_count(value):
-    """Return True for a whole number of 0 or more. A bool is not a count."""
-    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
 class ReviewLoader(yaml.SafeLoader):
@@ -59,15 +56,13 @@ class ReviewLoader(yaml.SafeLoader):
 
 @dataclass(frozen=True)
 class ReviewFile:
-    """The file of one producer in one round, read and checked. data is the
-    whole mapping, so a rewrite keeps the keys that Winslow does not use."""
+    """The file of one producer in one round, read and checked."""
 
     path: Path
     round: int
     failures: list
     actioned: bool
-    seen: int
-    data: dict
+    fingerprint: str
 
     @classmethod
     def read(cls, path, number):
@@ -77,22 +72,18 @@ class ReviewFile:
             round=number,
             failures=data["failures"],
             actioned=data.get("actioned", False),
-            seen=data["seen"],
-            data=data,
+            fingerprint=data["fingerprint"],
         )
 
-    @property
-    def pending(self):
-        """True when the file has failures that the producer did not action."""
-        return bool(self.failures) and not self.actioned
-
-    @property
-    def counts_as_actioned(self):
-        """True when the file adds to the actioned count of its producer."""
-        return bool(self.failures) and self.actioned
-
-    def mark_actioned(self):
-        _write_atomic(self.path, {**self.data, "actioned": True})
+    def repeats(self, before):
+        """True when this file repeats the file before it of the same producer.
+        Both files hold one fingerprint, and neither file has failures."""
+        return (
+            before is not None
+            and self.fingerprint == before.fingerprint
+            and not self.failures
+            and not before.failures
+        )
 
 
 @dataclass(frozen=True)
@@ -207,13 +198,18 @@ def _form_problem(data):
         return "has a failure that is not a mapping"
     if not isinstance(data.get("actioned", False), bool):
         return f"has actioned: {data['actioned']!r}, which is not true or false"
-    if "seen" not in data:
+    if "fingerprint" not in data:
         return (
-            "has no seen - write the actioned count of the producer, from the "
-            "review_files read or actioned_counts()"
+            "has no fingerprint - write the fingerprint of the producer, from the "
+            "review_files read or get_fingerprints(). A file of Winslow 0.9 has "
+            'none: add fingerprint: "" to keep its round, or remove the folder of '
+            "the reviewer"
         )
-    if not is_count(data["seen"]):
-        return f"has seen: {data['seen']!r}, which is not a whole number of 0 or more"
+    if not isinstance(data["fingerprint"], str):
+        return (
+            f"has fingerprint: {data['fingerprint']!r}, which is not text - write "
+            f"the value in quotes"
+        )
     return None
 
 
@@ -227,29 +223,6 @@ def _read_or_none(path, number):
 def _dump(path, data):
     with open(path, "w", encoding="utf-8") as stream:
         yaml.safe_dump(data, stream, sort_keys=False, allow_unicode=True)
-
-
-def _write_atomic(path, data):
-    """Write the data to a temporary file beside the path, then move it into
-    place, so a reader sees the old file or the new file. The rewrite keeps the
-    mode of the file. It never makes a round folder again after a person
-    removed it."""
-    temporary = path.parent / f".{path.name}.{uuid.uuid4().hex}.tmp"
-    try:
-        handle = os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
-    except FileNotFoundError:
-        raise ReviewCycleError(
-            f"The round folder {path.parent} was removed after it was read - read "
-            f"the last round again."
-        ) from None
-    try:
-        with os.fdopen(handle, "w", encoding="utf-8") as stream:
-            yaml.safe_dump(data, stream, sort_keys=False, allow_unicode=True)
-        if path.exists():
-            os.chmod(temporary, stat.S_IMODE(path.stat().st_mode))
-        os.replace(temporary, path)
-    finally:
-        temporary.unlink(missing_ok=True)
 
 
 def _round_write_error(folder, number, exc):

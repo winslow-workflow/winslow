@@ -6,7 +6,7 @@ from functools import partial
 from winslow.task import TaskStatus
 from winslow._base import _Base
 from winslow.logger import LOGGER
-from winslow.review import is_review_task
+from winslow.review import Reviewer, is_review_task
 
 from winslow.exceptions import (
     ConstraintRejection,
@@ -41,6 +41,18 @@ from .execution import (
     ExecutionBatch,
     ExecutionPhase,
     ExecutionStatus,
+)
+
+
+# A task with one of these statuses has no answer of a check: it was never
+# checked in this session, its batch stopped, or its answer is not trusted.
+_UNCHECKED_STATUSES = frozenset(
+    (
+        TaskStatus.INITIALIZED,
+        TaskStatus.READY_TO_PROCESS,
+        TaskStatus.STALE,
+        TaskStatus.ABORTED,
+    )
 )
 
 
@@ -353,6 +365,9 @@ class BaseRunner(_Base):
         ):
             return
 
+        if self._blocked_on_producers(task, batch_uuid):
+            return
+
         self.logger.debug(f"Checking success: {task}")
 
         self.set_status(task, TaskStatus.CHECKING_COMPLETION, batch_uuid)
@@ -405,6 +420,48 @@ class BaseRunner(_Base):
             except TaskFailure as e:
                 task.logger.error(e)
                 self.set_status(task, TaskStatus.FAILED, batch_uuid, **_reason(e))
+
+    def _settle(self, tasks, batch_uuid):
+        """Give each task the answer of a check. Check each task that has none,
+        then wait for the tasks that another thread processes. The wait is in
+        short slices, so a stop request is noticed."""
+        unchecked = [task for task in tasks if self.store[task] in _UNCHECKED_STATUSES]
+        self._check_tasks(unchecked, batch_uuid)
+        is_settled = lambda: not any(self.store[t] in ACTIVE_STATUSES for t in tasks)
+        while not self._stop_requested(batch_uuid) and not self.store.wait_for_state(
+            is_settled, timeout=self.TASK_DEPENDENCY_STOP_POLL_SECONDS
+        ):
+            pass
+
+    def _blocked_on_producers(self, task, batch_uuid):
+        """Block a reviewer when a producer that it reviews is not complete, and
+        return True. A reviewer reviews only work that is done. The producers
+        are settled first, as the dependencies of a run are: a producer with
+        that no check answered yet is checked, and an active producer is
+        waited for."""
+        if not isinstance(task, Reviewer):
+            return False
+        self._settle(task.reviewed_tasks, batch_uuid)
+        statuses = [
+            (producer, self.store[producer]) for producer in task.reviewed_tasks
+        ]
+        waiting = [
+            (p, status) for p, status in statuses if status in UNSATISFIED_STATUSES
+        ]
+        if not waiting:
+            return False
+        names = ", ".join(f"{producer} ({status})" for producer, status in waiting)
+        message = f"waiting for producers: {names}"
+        with self.task_log_scope(task, batch_uuid):
+            task.logger.info(message)
+        self.set_status(
+            task,
+            TaskStatus.BLOCKED,
+            batch_uuid,
+            message=message,
+            context={"tasks": [producer.identity_key for producer, _ in waiting]},
+        )
+        return True
 
     def _run_task(self, task, batch_uuid):
         with self.task_scope(task, batch_uuid, ExecutionPhase.RUN) as ctx:

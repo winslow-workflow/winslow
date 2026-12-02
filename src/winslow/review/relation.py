@@ -20,7 +20,7 @@ def link_reviews(tasks):
         reviewer.reviewed_tasks = tuple(
             dep
             for dep in reviewer.dependent_tasks
-            if isinstance(dep, Producer) and reviewer.reviews(dep)
+            if isinstance(dep, Producer) and reviewer.should_review(dep)
         )
     for producer in tasks:
         if isinstance(producer, Producer):
@@ -49,7 +49,7 @@ def review_files(task):
         reviewer = ReviewerFiles(
             folder=str(folder.path.resolve()),
             next_round=folder.last_round + 1,
-            actioned_counts=task.actioned_counts(),
+            fingerprints=task.get_fingerprints(),
         )
         return ReviewFiles(reviewer=reviewer, producer=None)
     if isinstance(task, Producer):
@@ -66,10 +66,23 @@ def _check_declaration(task_class):
             f"{name} is both a Producer and a Reviewer - a task is one of the two. "
             f"Split it into two tasks."
         )
+    mixin = Producer if is_producer else Reviewer
+    if task_class._evaluate_check is not mixin._evaluate_check:
+        raise MisconfigurationError(
+            f"{name} declares {mixin.__name__} after Task, so the reviews do not "
+            f"set its status - declare the mixin first: "
+            f"class {name}({mixin.__name__}, Task)."
+        )
     if task_class.check_ttl is not None:
         raise MisconfigurationError(
             f"{name} is a review task and sets check_ttl = {task_class.check_ttl} - "
             f"remove it. A review task answers from its review files on each check."
+        )
+    if is_producer and task_class.review_fingerprint is Producer.review_fingerprint:
+        raise MisconfigurationError(
+            f"{name} is a Producer and does not define review_fingerprint - add "
+            f"the method, and return a text that changes when the work changes, for "
+            f"example: return fingerprint(path_of_the_work)."
         )
     if is_producer and task_class.is_premier:
         raise MisconfigurationError(
@@ -88,10 +101,9 @@ def _check_reviews_a_producer(reviewer):
 
 
 def _producer_review(producer, reviewer):
-    file = reviewer.last_file_of(producer)
+    file = reviewer.review_folder.last_file(producer.identity_key)
     return ProducerReview(
         round=file.round if file else None,
         path=str(file.path.resolve()) if file else None,
-        pending=bool(file and file.pending),
-        at_limit=reviewer.at_limit(producer),
+        state=reviewer._review_of(producer, producer._fingerprint()).state.value,
     )
