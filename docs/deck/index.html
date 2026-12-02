@@ -293,6 +293,19 @@ body.f1 .actor .fr0 { display: none; }
 .actor .bubble { bottom: calc(100% + 14px); background: #f4f4f4; color: #1a1c2c; font-size: 16px; padding: 8px 10px;
   box-shadow: 0 -4px 0 0 #000, 0 4px 0 0 #000, -4px 0 0 0 #000, 4px 0 0 0 #000; }
 .actor .label { top: calc(100% + 10px); color: #f4f4f4; font-size: 11px; text-shadow: 2px 2px 0 #000; }
+
+/* Tall: the layout for a portrait screen. The slide is 720 by 1280 and has one column. The layer of sprites keeps
+   its 1280 by 720 layout, at a smaller scale, at the bottom of the slide. */
+:root.tall .cols, :root.tall .cols.wide { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+:root.tall .dialog { width: auto; margin-top: 240px; }
+:root.tall .dia { max-width: 520px; margin: 0 auto; }
+:root.tall[data-style="pixel"] .wordart { font-size: 80px !important; }
+:root.tall .actors { width: 1280px; top: 875px; transform: scale(.5625); transform-origin: 0 0; }
+/* A short screen has no room for the spreadsheet chrome. */
+@media (max-height: 500px) {
+  :root[data-style="corporate"].started { --top: 0px; --bottom: 0px; }
+  :root[data-style="corporate"].started .chrome { display: none; }
+}
 </style>
 </head>
 <body>
@@ -461,6 +474,31 @@ body.f1 .actor .fr0 { display: none; }
   </div>
 </section>
 
+<section data-tab="Resume" data-title="A restarted workflow continues from where it stopped">
+  <h2>A restarted workflow continues from where it stopped</h2>
+  <div class="cols wide">
+    <ul>
+      <li>Without a record of the state, every agent reads its context again to find where the work stands.</li>
+      <li><code>check()</code> is code. It reports whether a task is done, for no tokens.</li>
+      <li>On a restart, Winslow calls <code>check()</code> on each task, skips the completed tasks and continues
+        with the rest.</li>
+    </ul>
+    <figure class="viz">
+      <table class="xl">
+        <thead><tr><th>Task</th><th>check()</th><th>On restart</th></tr></thead>
+        <tbody>
+          <tr><td>fetch_sources</td><td class="yes">COMPLETED</td><td>Skipped</td></tr>
+          <tr><td>write_chapter</td><td class="yes">COMPLETED</td><td>Skipped</td></tr>
+          <tr><td>find_images</td><td class="no">FAILED</td><td>Runs</td></tr>
+          <tr><td>check_facts</td><td class="no">FAILED</td><td>Runs</td></tr>
+          <tr><td>publish</td><td class="no">FAILED</td><td>Runs last</td></tr>
+        </tbody>
+      </table>
+      <p class="note">The restart spends tokens only on the tasks that are not done.</p>
+    </figure>
+  </div>
+</section>
+
 <section data-tab="Reviews" data-title="Built-in support for produce and review rounds between agents">
   <h2>Built-in support for produce and review rounds between agents</h2>
   <div class="cols">
@@ -515,8 +553,12 @@ body.f1 .actor .fr0 { display: none; }
     <ul>
       <li><a href="https://openhistorybook.org" target="_blank" rel="noopener">openhistorybook.org</a> builds
         illustrated history stories with Claude Code agents.</li>
-      <li>Before the migration to Winslow, the Joan of Arc story cost about $500 in tokens.</li>
-      <li>After the migration, a similar story, Garibaldi, cost about $250.</li>
+      <li>Before the migration to Winslow, the
+        <a href="https://openhistorybook.org/joan-of-arc/en/" target="_blank" rel="noopener">Joan of Arc</a> story cost
+        about $500 in tokens.</li>
+      <li>After the migration, a similar story,
+        <a href="https://openhistorybook.org/expedition-of-the-thousand/en/" target="_blank" rel="noopener">Garibaldi</a>,
+        cost about $250.</li>
       <li><a href="https://github.com/openbooknetwork/history/tree/main/workflows" target="_blank"
         rel="noopener">The workflow on GitHub</a></li>
     </ul>
@@ -635,12 +677,17 @@ function drawChart(section) {
   const hip = root.dataset.style === 'hip'
   const pixel = root.dataset.style === 'pixel'
   if (pixel) font.size = 22
-  chart = new Chart(section.querySelector('canvas'), {
+  // Reveal scales the slide. The chart takes its size from the layout of its box, which the scale does not change.
+  const canvas = section.querySelector('canvas')
+  const box = canvas.parentElement
+  const pad = 2 * parseFloat(getComputedStyle(box).paddingLeft)
+  canvas.width = box.clientWidth - pad
+  canvas.height = box.clientHeight - pad
+  chart = new Chart(canvas, {
     type: spec.type,
     data: { labels: spec.labels, datasets: [{ data: spec.data, backgroundColor: spec.colors, borderColor: token('--fg'), borderWidth: hip ? 0 : pixel ? 4 : 1, borderRadius: hip ? 16 : 0, borderSkipped: false }] },
     options: {
-      responsive: true,
-      maintainAspectRatio: false,
+      responsive: false,
       animation: { duration: 1200, easing: hip ? 'easeOutQuart' : pixel ? 'linear' : 'easeOutBounce' },
       plugins: {
         legend: { display: false },
@@ -717,6 +764,10 @@ const SPRITES = {
   gear: [['....gg....', '.g.gggg.g.', '..gggggg..', '.gggkkggg.', 'gggk..kggg', 'gggk..kggg', '.gggkkggg.', '..gggggg..',
     '.g.gggg.g.', '....gg....'], ['..g....g..', '...gggg...', 'g.gggggg.g', '.gggkkggg.', '.ggk..kgg.', '.ggk..kgg.',
     '.gggkkggg.', 'g.gggggg.g', '...gggg...', '..g....g..']],
+  tick: Array(2).fill(['.........GG', '........GGG', '.......GGG.', 'GG....GGG..', 'GGG..GGG...', '.GGGGGG....', '..GGGG.....',
+    '...GG......']),
+  cross: Array(2).fill(['.RR.....RR.', '.RRR...RRR.', '..RRR.RRR..', '...RRRRR...', '....RRR....', '...RRRRR...', '..RRR.RRR..',
+    '.RRR...RRR.', '.RR.....RR.']),
   coin: [['.yyyy.', 'yyyyyy', 'yywwyy', 'yyyyyy', 'yyyyyy', '.yyyy.'], ['..yy..', '..yy..', '..yw..', '..yy..', '..yy..', '..yy..']],
 }
 
@@ -789,6 +840,23 @@ function makeCourier(layer, spec) {
     sit: on => actor.classList.toggle('sitting', on), face: direction => { body.style.transform = `scaleX(${direction})` } }
 }
 
+// The call that Winslow makes shows in a small program window above its head, then fades.
+function makeAnnounce(actor) {
+  const box = document.createElement('div')
+  box.className = 'codebox'
+  box.innerHTML = '<i></i><span></span>'
+  actor.append(box)
+  // The actor that calls goes to the front, so that no other actor covers the window.
+  actor.style.zIndex = 1
+  gsap.set(box, { autoAlpha: 0, xPercent: -50, transformOrigin: '50% 100%' })
+  return text => {
+    gsap.killTweensOf(box)
+    box.querySelector('span').textContent = text
+    gsap.timeline().fromTo(box, { autoAlpha: 1, scale: 0.5 }, { scale: 1, duration: 0.2, ease: 'back.out(3)' })
+      .to(box, { autoAlpha: 0, duration: 0.5 }, '+=0.8')
+  }
+}
+
 // The agent thinks: a question mark, then the bulb that is off, then the bulb goes on with a small pop.
 const think = mind => gsap.timeline()
   .call(() => reveal(mind.ask, 1)).to({}, { duration: 1.1 })
@@ -855,17 +923,7 @@ const SCENES = {
   Winslow: layer => {
     const add = spec => layer.appendChild(makeActor(spec))
     const { actor: pup, bark, sit, face } = makeCourier(layer, { x: 20 })
-    // The call that Winslow makes shows in a small program window above its head, then fades.
-    const box = document.createElement('div')
-    box.className = 'codebox'
-    box.innerHTML = '<i></i><span></span>'
-    pup.append(box)
-    gsap.set(box, { autoAlpha: 0, xPercent: -50, transformOrigin: '50% 100%' })
-    const announce = text => {
-      box.querySelector('span').textContent = text
-      gsap.timeline().fromTo(box, { autoAlpha: 1, scale: 0.5 }, { scale: 1, duration: 0.2, ease: 'back.out(3)' })
-        .to(box, { autoAlpha: 0, duration: 0.5 }, '+=0.8')
-    }
+    const announce = makeAnnounce(pup)
     const timeline = gsap.timeline({ repeat: -1 })
     const SPEED = 170
     let from = 20
@@ -947,6 +1005,39 @@ const SCENES = {
     play()
     return { kill: () => { stopped = true; round.kill() } }
   },
+  // Winslow walks to four agents in turn and calls check() on each one. The first two agents pass the check. Each of
+  // the other two fails the check, does its work when Winslow barks, and then passes.
+  Resume: layer => {
+    const add = spec => layer.appendChild(makeActor(spec))
+    const { actor: pup, bark, sit, face } = makeCourier(layer, { x: 20 })
+    const announce = makeAnnounce(pup)
+    const SPEED = 170
+    const HOME = 20
+    const agents = [{ swap: null, done: true }, { swap: { b: 'o' }, done: true }, { swap: { b: 'y' }, done: false },
+      { swap: { b: 'V' }, done: false }].map(({ swap, done }, i) => {
+      const x = 300 + i * 240
+      const actor = add({ parts: [['robot']], mode: 'idle', x, swap, bubble: '?', face: -1, delay: i * 0.15 })
+      const mark = name => add({ parts: [[name]], mode: 'still', x: x + 3, lift: 98 })
+      const agent = { done, stop: x - 150, mind: makeMind(layer, actor, x), tick: mark('tick'), cross: mark('cross') }
+      reveal([agent.tick, agent.cross], 0)
+      return agent
+    })
+    const pop = (timeline, mark) => timeline.call(() => reveal(mark, 1))
+      .fromTo(mark, { scale: 0.6 }, { scale: 1, duration: 0.25, ease: 'back.out(3)' }).to({}, { duration: 0.7 })
+    const visit = (timeline, agent, from) => {
+      const checked = timeline.to(pup, { x: agent.stop, duration: (agent.stop - from) / SPEED, ease: 'none' })
+        .call(() => sit(true)).to({}, { duration: 0.3 })
+        .call(() => { bark(); announce('check()') }).to({}, { duration: 0.5 })
+      const worked = agent.done ? checked : pop(checked, agent.cross)
+        .call(() => { reveal(agent.cross, 0); bark(); announce('require_action()') }).add(think(agent.mind))
+      return pop(worked, agent.tick).call(() => sit(false))
+    }
+    const stops = [HOME, ...agents.map(agent => agent.stop)]
+    return agents.reduce((timeline, agent, i) => visit(timeline, agent, stops[i]), gsap.timeline({ repeat: -1 }))
+      .to({}, { duration: 1 }).call(() => face(-1))
+      .to(pup, { x: HOME, duration: (stops.at(-1) - HOME) / SPEED, ease: 'none' })
+      .call(() => { face(1); reveal(agents.map(agent => agent.tick), 0) })
+  },
   // Winslow carries the book from the producer to the reviewer and back. Each hand-over shows the book beside its holder.
   Reviews: layer => {
     const add = spec => layer.appendChild(makeActor(spec))
@@ -971,14 +1062,14 @@ const SCENES = {
     handOver(timeline, reviewer, -1).to(courier, { x: 410, duration: 3, ease: 'none' })
     return handOver(timeline, producer, 1)
   },
-  // Winslow sits on a tower, and barks as it throws a book to each person and each agent in turn.
+  // Winslow sits on a tower, and barks as it throws a book to the person, each agent and the code in turn.
   Engine: layer => {
     const add = spec => layer.appendChild(makeActor(spec))
     add({ parts: [['tower']], mode: 'still', x: 592 })
     const thrower = add({ parts: [['pupsit']], bark: { bubble: false, auto: false }, mode: 'still', x: 580, lift: 180 })
     const face = direction => { thrower.querySelector('.body').style.transform = `scaleX(${direction})` }
     const catchers = [{ parts: [['person']], x: 110, label: 'YOU' }, { parts: [['robot']], x: 320, label: 'AGENT' },
-      { parts: [['robot']], x: 890, label: 'AGENT', swap: { b: 'o' } }, { parts: [['person']], x: 1090, label: 'YOU' }]
+      { parts: [['robot']], x: 890, label: 'AGENT', swap: { b: 'o' } }, { parts: [['gear']], x: 1090, label: 'CODE' }]
     // A book leaves every GAP seconds, so each catcher gets one every ROUND seconds. The thinking of a catcher runs
     // beside the throws and ends before its next book lands.
     const colors = bookColorSet(catchers.length)
@@ -1308,12 +1399,27 @@ fullscreen.addEventListener('click', () => {
   else root.requestFullscreen().catch(() => {})
 })
 
+// A portrait screen gets the tall slide (see the Tall rules in the style sheet).
+const SIZES = { wide: { width: 1280, height: 720 }, tall: { width: 720, height: 1280 } }
+const shape = () => (window.innerHeight > window.innerWidth ? 'tall' : 'wide')
+root.classList.toggle('tall', shape() === 'tall')
+window.addEventListener('resize', () => {
+  const next = shape()
+  if (!Reveal.isReady() || root.classList.contains('tall') === (next === 'tall')) return
+  root.classList.toggle('tall', next === 'tall')
+  Reveal.configure(SIZES[next])
+  Reveal.layout()
+  drawChart(Reveal.getCurrentSlide())
+})
+
 let saved = null
 try { saved = localStorage.getItem('winslow-deck-style') } catch {}
 setStyle(saved in TRANSITIONS ? saved : 'hip')
 
 Reveal.initialize({
-  embedded: true, hash: true, width: 1280, height: 720, margin: 0.05, center: false,
+  embedded: true, hash: true, ...SIZES[shape()], margin: 0.05, center: false,
+  // The deck stays a deck on a narrow screen: the scroll view of Reveal is off.
+  scrollActivationWidth: null,
   controls: true, progress: true, transition: TRANSITIONS[root.dataset.style],
 }).then(() => {
   showSlide(Reveal.getIndices().h)
