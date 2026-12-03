@@ -95,6 +95,9 @@ class EditBook(Reviewer, Task):
 Each type of a reviewer is a type that a producer it reviews declares. `content_types` is `()` by default, so each
 change of the work is untyped.
 
+`winslow show --reviews` prints the reviewers that each type of change asks, for every producer of a workflow (see
+[The review graph](review-graph.md)).
+
 A reviewer that changes the work during its round names the types of its change in its file for that producer, with
 the fingerprint of the work after the change (see [The review files](#the-review-files)). `write_review` takes the
 types as `changes`, `{producer key: [types]}`, and reads the fingerprint after the change itself. An agent that writes
@@ -159,12 +162,12 @@ A producer answers failures with a change of its work: the fingerprint then diff
 producer that leaves its work as it is sets `actioned: true` in the file, and a person decides: change the work, or
 remove a wrong failure from the file.
 
-The limit is `max_reviews`, `5` by default: the reviews of one producer by one reviewer. A round reviews a producer
-when its file has a new fingerprint or failures, or follows a file with failures. A fingerprint that the file before
-it carries over to is not new. Files in a row with one fingerprint
-and no failures are one review, so a round for one producer leaves the count of the others as it is. A round in which
-every file repeats is a review of each of its producers. The changes of all reviewers count: a producer that changed
-four times is at the limit of a reviewer that passed every version. At the limit a person raises `max_reviews` of the
+The limit is `max_reviews`, `5` by default: the counted rounds of one producer by one reviewer. It stops a loop of
+failures and fixes. A round counts for a producer when its file has failures, or records a change of the reviewer
+(`changes` and `after`). A passed file of a producer that changed counts for nothing, so a producer that changes for
+other reasons gets a new review each time. A file repeats the file before it when both have no failures and it holds
+the fingerprint of the file before it, or a fingerprint that that file carries over to. A round in which every file
+repeats has no reason, and counts for each of its producers. At the limit a person raises `max_reviews` of the
 reviewer, or removes its folder to start its reviews again.
 
 ## The statuses

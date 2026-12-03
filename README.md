@@ -198,6 +198,7 @@ winslow run --clear-cache ...                  # invalidate every cache entry fi
 winslow show                                   # list workflows
 winslow show --initialize --workflow etl       # initialize one workflow, list its tasks
 winslow show --initialize --workflow etl --with-deps   # ...with each task's dependencies
+winslow show --reviews --workflow etl          # the review cycle of one workflow, as JSON
 ```
 
 Winslow discovers the workflows from the current directory. An `Orchestrator`

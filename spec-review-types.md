@@ -184,6 +184,10 @@ and the file's fingerprint is reachable from the earlier file's fingerprint thro
 reviewer. So a reviewer of many producers, which writes a file for each, does not count a producer it carried over
 when its next round writes that producer's new fingerprint.
 
+A round counts toward the limit for a producer only when its file has failures or records a change of the reviewer,
+or when every file of the round repeats. A passed file of a changed producer does not count: upstream edits and a
+person's rulings change a producer, and each passed review of them used up the limit before.
+
 ## What a project reads
 
 - `Producer.review_states()` returns the `Review` of the producer with each of its reviewers.

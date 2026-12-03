@@ -127,12 +127,12 @@ A reviewer, across its producers:
 A change asks for a review, so reviewers that keep changing the work can ask each other without end. `max_reviews`
 bounds this. It is the number of reviews of one producer by one reviewer, `5` by default.
 
-- A round reviews the producers whose file does not repeat the file before it. A file repeats when it has the
-  fingerprint of the file before it and neither has failures. A reviewer writes such a file in a round for another
-  producer, so a stable chapter does not use up its limit.
-- A round in which every file repeats reviews all its producers. An agent that writes rounds with an old
-  fingerprint therefore reaches the limit.
-- The count follows the versions of the work, so the changes of all reviewers use up the limit of each reviewer.
+- A round counts for a producer when its file has failures, or records a change of the reviewer. A passed file of
+  a changed producer does not count: the limit stops a loop of failures and fixes, and a producer that changes for
+  other reasons gets a new review each time.
+- A file repeats when it has the fingerprint of the file before it and neither has failures. A round in which every
+  file repeats counts for all its producers. An agent that writes rounds with an old fingerprint therefore reaches
+  the limit.
 - At the limit a person raises `max_reviews` or removes the folder of the reviewer.
 
 ## The public surface

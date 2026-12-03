@@ -468,34 +468,85 @@ def test_a_round_for_one_producer_is_no_review_of_the_other(project):
     story = Story(project)
     story.write(*CHAPTERS)
     style = story["check-style"]
-    passing(story, "check-style")
-    story.write(CHAPTERS[0], text="changed")
+    story.round("check-style", 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
+    story.write(CHAPTERS[0], text="fixed")
     passing(story, "check-style")
 
-    # check-style allows two reviews. Its second round read a new chapter 1,
-    # and repeats the file of chapter 2.
+    # The failures of chapter 1 count. Chapter 2 passed each round, and its
+    # second file repeats its first.
     counts = [style._review_count(story[chapter]) for chapter in CHAPTERS]
-    assert counts == [2, 1]
-    # Chapter 1 is at the limit, and its last file passed the work as it
-    # stands, so the reviewer is complete.
+    assert counts == [1, 0]
     assert story.state("check-style", CHAPTERS[0]) == "passed"
     assert story.statuses("check", "check-style")["check-style"] == "COMPLETED"
+
+
+def test_passed_rounds_of_a_changed_producer_do_not_count(project):
+    story = Story(project)
+    facts = story["check-facts"]
+    assert facts.get_max_reviews() == 5
+
+    # Each change comes from outside the review, and each review passes.
+    for number in range(6):
+        story.write(*CHAPTERS, text=f"edited by a person {number}")
+        passing(story, "check-facts")
+
+    counts = [facts._review_count(story[chapter]) for chapter in CHAPTERS]
+    assert counts == [0, 0]
+    assert [story.state("check-facts", chapter) for chapter in CHAPTERS] == [
+        "passed",
+        "passed",
+    ]
+    story.write(CHAPTERS[0], text="edited once more")
+    assert story.state("check-facts", CHAPTERS[0]) == "review"
+
+
+def test_failed_rounds_reach_the_limit(project):
+    story = Story(project)
+    story.write(*CHAPTERS)
+    facts = story["check-facts"]
+    for number in range(5):
+        story.write(CHAPTERS[0], text=f"fix {number}")
+        story.round(
+            "check-facts", number + 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []}
+        )
+    story.write(CHAPTERS[0], text="the last fix")
+
+    outcomes = story.submit("check", "check-facts")
+
+    assert outcomes["check-facts"].status == "BLOCKED"
+    assert outcomes["check-facts"].signal_message == "the limit is reached"
+    assert outcomes["check-facts"].signal_context == {"tasks": [story.key(CHAPTERS[0])]}
+    counts = [facts._review_count(story[chapter]) for chapter in CHAPTERS]
+    assert counts == [5, 0]
+
+
+def test_failures_count_and_passes_do_not(project):
+    story = Story(project)
+    facts = story["check-facts"]
+    for number, failures in enumerate([[FAILURE], [], [FAILURE], [], [], [FAILURE]]):
+        story.write(*CHAPTERS, text=f"version {number}")
+        story.round("check-facts", number + 1, {CHAPTERS[0]: failures, CHAPTERS[1]: []})
+
+    counts = [facts._review_count(story[chapter]) for chapter in CHAPTERS]
+    assert counts == [3, 0]
+    assert story.state("check-facts", CHAPTERS[0]) == "fix"
 
 
 def test_a_person_raises_the_limit_to_allow_one_more_review(project, monkeypatch):
     story = Story(project)
     story.write(*CHAPTERS)
     style = story["check-style"]
-    passing(story, "check-style")
+    story.round("check-style", 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
     story.write(CHAPTERS[0], text="changed")
-    passing(story, "check-style")
+    story.round("check-style", 2, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
     story.write(CHAPTERS[0], text="changed again")
 
     outcomes = story.submit("check", "check-style")
     assert outcomes["check-style"].status == "BLOCKED"
     assert outcomes["check-style"].signal_message == "the limit is reached"
     assert outcomes["check-style"].signal_context == {"tasks": [story.key(CHAPTERS[0])]}
-    # The chapter has no open failure, so it keeps its own check.
+    # The failures stand for the work before the change, so the chapter has
+    # no open failure and keeps its own check.
     assert outcomes[CHAPTERS[0]].status == "COMPLETED"
     assert story.state("check-style", CHAPTERS[0]) == "limit"
 
@@ -512,8 +563,9 @@ def test_rounds_that_all_repeat_reach_the_limit(project):
     story.write(CHAPTERS[0], text="edited by a person")
 
     # An agent writes each round with the fingerprints of the round before, so
-    # no round reads the edit.
-    for _ in range(5):
+    # no round reads the edit. The first round reads new work, and each later
+    # round repeats it.
+    for _ in range(6):
         facts.write_review({}, fingerprints)
 
     counts = [facts._review_count(story[chapter]) for chapter in CHAPTERS]
@@ -521,34 +573,11 @@ def test_rounds_that_all_repeat_reach_the_limit(project):
     assert story.statuses("check", "check-facts")["check-facts"] == "BLOCKED"
 
 
-def test_a_reviewer_that_changes_the_work_each_round_reaches_the_limit(project):
-    story = Story(project)
-    story.write(*CHAPTERS)
-    facts = story["check-facts"]
-    assert facts.get_max_reviews() == 5
-
-    # The fact reviewer rewords chapter 1 in each of its five reviews.
-    for number in range(5):
-        fingerprints = facts.get_fingerprints()
-        story.write(CHAPTERS[0], text=f"reworded {number}")
-        facts.write_review({}, fingerprints)
-
-    outcomes = story.submit("check", "check-facts")
-
-    assert outcomes["check-facts"].status == "BLOCKED"
-    assert outcomes["check-facts"].signal_message == "the limit is reached"
-    assert outcomes["check-facts"].signal_context == {"tasks": [story.key(CHAPTERS[0])]}
-    # Chapter 2 did not change: its five files are one review.
-    counts = [facts._review_count(story[chapter]) for chapter in CHAPTERS]
-    assert counts == [5, 1]
-    assert {outcomes[chapter].status for chapter in CHAPTERS} == {"COMPLETED"}
-
-
 def test_failures_at_the_limit_wait_for_a_person(project):
     story = Story(project)
     story.write(*CHAPTERS)
-    # check-style allows two reviews. Chapter 1 has three: a round with
-    # failures is a review, also when the work is the same. Chapter 2 has one.
+    # check-style allows two reviews. Chapter 1 has two: a round with
+    # failures counts, also when the work is the same. Chapter 2 passed.
     story.round("check-style", 1, {CHAPTERS[0]: [], CHAPTERS[1]: []})
     story.round("check-style", 2, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
     story.round("check-style", 3, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
@@ -567,7 +596,7 @@ def test_failures_at_the_limit_wait_for_a_person(project):
     )
     style = story["check-style"]
     counts = [style._review_count(story[chapter]) for chapter in CHAPTERS]
-    assert counts == [3, 1]
+    assert counts == [2, 0]
     assert [story.state("check-style", chapter) for chapter in CHAPTERS] == [
         "limit",
         "passed",
@@ -1348,8 +1377,28 @@ def test_a_carried_producer_uses_none_of_the_limit(project):
     passing(story, "check-section-facts")
 
     counts = [facts._review_count(story[label]) for label in SECTIONS]
-    assert counts == [1, 2]
+    # Section 1 repeats through the carry, and the passed file of the
+    # changed section 2 does not count.
+    assert counts == [0, 0]
     assert typed_states(story, SECTIONS[0])["check-section-facts"] == ("passed", False)
+
+
+def test_reviewers_that_change_the_work_of_each_other_reach_the_limit(project):
+    story = typed_story(project)
+    facts = story["check-section-facts"]
+
+    # Each change of one reviewer asks the other. A passed round counts
+    # when the reviewer changed the work in it.
+    for number in range(5):
+        change_by(story, "review-texts", SECTIONS[0], f"texts {number}", ["fact"])
+        change_by(
+            story, "check-section-facts", SECTIONS[0], f"facts {number}", ["fact"]
+        )
+
+    counts = [facts._review_count(story[label]) for label in SECTIONS]
+    assert counts == [5, 0]
+    change_by(story, "review-texts", SECTIONS[0], "texts again", ["fact"])
+    assert typed_states(story, SECTIONS[0])["check-section-facts"] == ("limit", False)
 
 
 def test_a_round_whose_files_all_repeat_through_a_carry_counts(project):
@@ -1361,8 +1410,9 @@ def test_a_round_whose_files_all_repeat_through_a_carry_counts(project):
     # section 2 did not change.
     passing(story, "check-section-facts")
 
+    # The first round read new work and passed, so only the second counts.
     counts = [facts._review_count(story[label]) for label in SECTIONS]
-    assert counts == [2, 2]
+    assert counts == [1, 1]
 
 
 def test_the_removal_of_a_folder_asks_the_reviewers_that_carried_its_edges(project):

@@ -1,6 +1,8 @@
 import os
 import sys
 import copy
+import json
+import contextlib
 import argparse
 import importlib
 from enum import Enum
@@ -87,6 +89,28 @@ def _merged_config(base, overrides):
     return merged
 
 
+def _option_values(workflow_args):
+    """Return the workflow options as a dict, before the workflow adds its
+    derived values."""
+    return dict(vars(workflow_args or argparse.Namespace()))
+
+
+@contextlib.contextmanager
+def _stdout_to_stderr():
+    """Send stdout to stderr: sys.stdout, and file descriptor 1 for a
+    subprocess or C code of the workflow. The context restores both."""
+    sys.stdout.flush()
+    saved = os.dup(1)
+    try:
+        os.dup2(2, 1)
+        with contextlib.redirect_stdout(sys.stderr):
+            yield
+    finally:
+        sys.stdout.flush()
+        os.dup2(saved, 1)
+        os.close(saved)
+
+
 class Orchestrator(_ConfigBase):
     workflow_registry_class = WorkflowRegistry
     global_cache_registry_class = GlobalCacheRegistry
@@ -163,6 +187,18 @@ class Orchestrator(_ConfigBase):
         ),
         subcommands=Command.SHOW.value,
         depends_on="initialize",
+        show_on_ui=False,
+    )
+
+    reviews = ConfigOption(
+        action="store_true",
+        default=False,
+        help_text=(
+            "Print the review cycle of one workflow (chosen with --workflow) as "
+            "JSON on stdout: its producers, its reviewers and the types of change "
+            "that wake each reviewer. The log goes to stderr."
+        ),
+        subcommands=Command.SHOW.value,
         show_on_ui=False,
     )
 
@@ -522,6 +558,8 @@ class Orchestrator(_ConfigBase):
         return not wanted or workflow.get_name() == wanted
 
     def _handle_show(self):
+        if self.orchestrator_config.reviews:
+            return self._handle_reviews()
         if self.orchestrator_config.initialize:
             return self._handle_initialize()
         self._list_workflow_classes()
@@ -578,6 +616,45 @@ class Orchestrator(_ConfigBase):
         )
         workflow.initialize_tasks()
         self._display_workflow(0, workflow, show_tasks=True)
+
+    def _handle_reviews(self):
+        """Print the review graph of one workflow as JSON (see
+        winslow.review.graph). The build of the workflow writes to stderr, so
+        stdout holds the JSON alone."""
+        from winslow.review.graph import review_graph
+
+        workflow_name = self.orchestrator_config.workflow
+        if not workflow_name:
+            raise MisconfigurationError(
+                "--reviews prints one workflow - pass --workflow <name>; the "
+                f"collected workflows are {self.workflow_registry.names}."
+            )
+        if "--clear-cache" in self.unknown_args:
+            raise MisconfigurationError(
+                "--reviews reads the workflow and does not clear its caches - "
+                "remove --clear-cache, or run `winslow run --clear-cache` first."
+            )
+        if workflow_name not in self.workflow_registry:
+            raise MisconfigurationError(
+                f"{workflow_name} not found in the workflow registry"
+                f" - the available workflows are {self.workflow_registry.names}."
+            )
+
+        workflow_kls = self.workflow_registry[workflow_name]
+        with _stdout_to_stderr():
+            workflow_args = self._parse_workflow_args(workflow_kls)
+            values = _option_values(workflow_args)
+            if not workflow_kls.should_be_initialized(self.orchestrator_config):
+                raise InitializationError(
+                    f"Cannot initialize workflow {workflow_kls} - its "
+                    f"should_be_initialized answered False for this configuration."
+                )
+            workflow = workflow_kls(
+                self.orchestrator_config, workflow_args, root_dir=self.directory
+            )
+            workflow.initialize_tasks()
+            graph = review_graph(workflow, values)
+        print(json.dumps(graph, indent=2, allow_nan=False))
 
     def _parse_workflow_args(self, workflow_kls):
         """Parse strictly for the one workflow that is selected to run. `required`

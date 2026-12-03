@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "workflow": "graph",
+  "values": {
+    "story": "genpei-war"
+  },
+  "producers": [
+    {
+      "key": "write-text-03c267ed",
+      "task": "write-text",
+      "groups": [
+        "section-writer"
+      ],
+      "agent_name": "section-writer-050",
+      "parameters": {
+        "section": "050"
+      },
+      "declares": [
+        "fact",
+        "wording"
+      ],
+      "waits_for": [
+        "fetch-sources-a07a6f44"
+      ],
+      "constraints": {
+        "checkability": [
+          "BriefAgreed"
+        ]
+      },
+      "reviewers": [
+        "check-layout-f573fbd1",
+        "check-facts-25c6f45d",
+        "edit-story-1ca49c0a"
+      ],
+      "wakes": {
+        "fact": [
+          "check-facts-25c6f45d",
+          "edit-story-1ca49c0a"
+        ],
+        "wording": [
+          "edit-story-1ca49c0a"
+        ],
+        "untyped": [
+          "check-layout-f573fbd1",
+          "check-facts-25c6f45d",
+          "edit-story-1ca49c0a"
+        ]
+      }
+    }
+  ],
+  "reviewers": [
+    {
+      "key": "check-layout-f573fbd1",
+      "task": "check-layout",
+      "groups": [],
+      "agent_name": null,
+      "parameters": {},
+      "content_types": [],
+      "max_reviews": 5,
+      "reviewed": [
+        "write-text-03c267ed"
+      ],
+      "waits_for": [
+        "write-text-03c267ed"
+      ],
+      "constraints": {}
+    },
+    {
+      "key": "check-facts-25c6f45d",
+      "task": "check-facts",
+      "groups": [
+        "fact-checker"
+      ],
+      "agent_name": "fact-checker-050",
+      "parameters": {
+        "section": "050"
+      },
+      "content_types": [
+        "fact"
+      ],
+      "max_reviews": 12,
+      "reviewed": [
+        "write-text-03c267ed"
+      ],
+      "waits_for": [
+        "write-text-03c267ed"
+      ],
+      "constraints": {
+        "checkability": [
+          "BriefAgreed"
+        ]
+      }
+    },
+    {
+      "key": "edit-story-1ca49c0a",
+      "task": "edit-story",
+      "groups": [],
+      "agent_name": null,
+      "parameters": {},
+      "content_types": null,
+      "max_reviews": 5,
+      "reviewed": [
+        "write-text-03c267ed"
+      ],
+      "waits_for": [
+        "write-text-03c267ed",
+        "check-facts-25c6f45d"
+      ],
+      "constraints": {}
+    }
+  ]
+}

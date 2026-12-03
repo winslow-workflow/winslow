@@ -22,10 +22,16 @@ versions may include breaking changes).
   `winslow.review.review_passed(folder, producer_key, fingerprint, edges, content_types)` read the same state from
   the folders by path. `Edge` and `carried_from` are exported from `winslow.review` too.
 - The `review_files` read serves the `edges` of each reviewer of a producer.
+- `winslow show --reviews --workflow <name>` prints the review cycle of a workflow as JSON on stdout: its producers,
+  its reviewers in pipeline order, their content types, and the reviewers that each type of change wakes (see
+  `docs/review-graph.md`).
 
 ### Changed
 
 - A typed change that a review carries over uses none of the limit of the reviewer.
+- `max_reviews` counts only the rounds that found failures in a producer, recorded a change of the reviewer, or
+  repeat the round before in every file. A passed review of a producer that changed for other reasons no longer uses
+  up the limit.
 - Failures in a file with `changes` and `after` stand for the work after the change of the reviewer.
 
 ### Migration

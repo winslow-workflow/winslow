@@ -30,13 +30,13 @@ _ACCEPTED_LOCKS_LOCK = threading.Lock()
 class _Reads:
     """The reads of one evaluation of the reviews. Each read runs one time for
     each task: edges_of(producer) gives the edges of the producer (see
-    Producer._edges), and rounds_of(reviewer) gives the reviewed producers
-    of each round (see Reviewer._reviewed_by_round)."""
+    Producer._edges), and rounds_of(reviewer) gives the producers that each
+    round counts toward the limit (see Reviewer._counted_by_round)."""
 
     def __init__(self):
         self.edges_of = functools.cache(lambda task: task._edges())
         self.rounds_of = functools.cache(
-            lambda reviewer: reviewer._reviewed_by_round(self.edges_of)
+            lambda reviewer: reviewer._counted_by_round(self.edges_of)
         )
 
 
@@ -53,8 +53,10 @@ class Reviewer:
     reviewed_tasks = ()
 
     def get_max_reviews(self):
-        """Return the limit: the reviews of one producer by this reviewer before
-        a person decides (see _review_count)."""
+        """Return the limit: the counted rounds of one producer by this reviewer
+        before a person decides. A round counts when it found failures in the
+        producer, or changed the producer, or had no reason (see _review_count).
+        A passed round of a changed producer does not count."""
         return self.max_reviews
 
     @classmethod
@@ -180,19 +182,25 @@ class Reviewer:
         return self._review_count(task, reads) >= self.get_max_reviews()
 
     def _review_count(self, task, reads=None):
-        """Return the number of rounds that reviewed the producer (see
-        _reviewed_by_round)."""
+        """Return the number of rounds that count toward the limit for the
+        producer (see _counted_by_round)."""
         rounds = (reads or _Reads()).rounds_of(self)
         return sum(task.identity_key in keys for keys in rounds)
 
-    def _reviewed_by_round(self, edges_of):
-        """Return the keys of the producers that each round reviewed, as a list
-        of sets in round order. A round reviewed the producers whose file does
-        not repeat the file before it (see ReviewFile.repeats). A file that
-        holds a fingerprint that the file before it carries over to repeats
-        it. A round in which every file repeats reviewed all its producers. A
-        reviewer that writes rounds without a reason therefore reaches the
-        limit. edges_of returns the edges of a producer (see _Reads)."""
+    def _counted_by_round(self, edges_of):
+        """Return the keys of the producers that each round counts toward the
+        limit, as a list of sets in round order. The limit stops a loop of
+        failures and fixes, so a round counts a producer when its file has
+        failures or records a change of this reviewer (see
+        ReviewFile.records_change). A passed file of a changed producer does
+        not count: the change came from outside the review.
+
+        A file that does not repeat the file before it gives the round a reason
+        (see ReviewFile.repeats). A file that holds a fingerprint that the file
+        before it carries over to repeats it. A round in which every file
+        repeats has no reason, and counts all its producers. A reviewer that
+        writes rounds without a reason therefore reaches the limit. edges_of
+        returns the edges of a producer (see _Reads)."""
         rounds = self.review_folder.rounds()
         tasks = {task.identity_key: task for task in self.reviewed_tasks}
         files = {key: self._files_of(key, rounds) for key in tasks}
@@ -205,9 +213,18 @@ class Reviewer:
             }
             for key in files
         }
+        counted = {
+            key: {
+                file.round
+                for file in files[key]
+                if file.failures or file.records_change
+            }
+            for key in files
+        }
         return [
-            {key for key in files if number in fresh[key]}
-            or {key for key in files if number in present[key]}
+            {key for key in files if number in counted[key]}
+            if any(number in fresh[key] for key in files)
+            else {key for key in files if number in present[key]}
             for number in sorted(rounds)
         ]
 
