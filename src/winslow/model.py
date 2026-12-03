@@ -372,6 +372,19 @@ class ReviewerFiles:
 
 
 @dataclass(frozen=True)
+class ReviewEdge:
+    """A typed change of the work of a producer, which a reviewer made in a
+    round (see winslow.review.state.Edge). types is sorted."""
+
+    author: str
+    round: int
+    types: tuple[str, ...]
+    before: str
+    after: str
+    accepted: bool
+
+
+@dataclass(frozen=True)
 class ProducerReview:
     """The state of one producer with one reviewer (see ReviewFiles). round and
     path are None when the reviewer has no round, or no file for the producer
@@ -381,6 +394,8 @@ class ProducerReview:
     path: str | None
     # The value of the ReviewState: passed, review, fix, declined or limit.
     state: str
+    # The typed changes of the work that this reviewer made, in round order.
+    edges: tuple[ReviewEdge, ...] = ()
 
 
 @dataclass(frozen=True)

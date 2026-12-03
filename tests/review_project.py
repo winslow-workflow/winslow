@@ -159,6 +159,52 @@ class ReviewRetired(Reviewer, Task):
     dependencies = RetiredDraft
 
 
+# -- two sections with typed changes ------------------------------------------
+
+
+class WriteSection(Producer, Task):
+    section = Parameter(values=("1", "2"))
+    content_types = ("fact", "wording")
+
+    def check(self):
+        return work_file(f"section-{self.section}.md").exists()
+
+    def review_fingerprint(self):
+        return fingerprint(work_file(f"section-{self.section}.md"))
+
+    def accepts_change(self, types, before, after):
+        # The test plants the answer in a file. Each question adds a line.
+        asked = work_file("accepts-asked.txt")
+        previous = asked.read_text() if asked.exists() else ""
+        asked.write_text(previous + "asked\\n")
+        planned = work_file("accepts.txt")
+        answer = planned.read_text() if planned.exists() else "yes"
+        if answer == "raise":
+            raise ValueError("the snapshot is missing")
+        return answer == "yes"
+
+
+class ReviewTexts(Reviewer, Task):
+    dependencies = WriteSection
+    content_types = ("fact", "wording")
+
+
+class CheckSectionFacts(Reviewer, Task):
+    dependencies = WriteSection
+    content_types = ("fact",)
+
+
+class EditSections(Reviewer, Task):
+    # content_types is None: each change asks it.
+    dependencies = WriteSection
+
+
+class AuditSections(Reviewer, Task):
+    # An empty content_types: only an untyped change asks it.
+    dependencies = WriteSection
+    content_types = ()
+
+
 # -- a plain task, which keeps the check TTL of the workflow -------------------
 
 
@@ -237,6 +283,34 @@ BROKEN = {
 
         class CheckDraft(Reviewer, Task):
             dependencies = Draft
+    """,
+    "unknown_review_type": """
+        from winslow import Producer, Reviewer, Task
+
+        class Draft(Producer, Task):
+            content_types = ("wording",)
+
+            def review_fingerprint(self):
+                return "draft"
+
+            def check(self):
+                return True
+
+        class CheckDraft(Reviewer, Task):
+            dependencies = Draft
+            content_types = ("fact",)
+    """,
+    "content_types_empty_name": """
+        from winslow import Producer, Task
+
+        class Draft(Producer, Task):
+            content_types = ["wording", ""]
+
+            def review_fingerprint(self):
+                return "draft"
+
+            def check(self):
+                return True
     """,
     "forgotten_mixin": """
         from winslow import Reviewer, Task

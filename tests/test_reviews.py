@@ -4,11 +4,15 @@ every reviewer of the producer again, and each status is the answer of the task'
 and check. The reads serve the files over the local client, the websocket and
 MCP."""
 
+import dataclasses
 import os
+import shutil
 import stat
 from pathlib import Path
 
 import pytest
+
+from winslow import Producer, Reviewer, Task
 import yaml
 
 from winslow.client.local import LocalSessionClient
@@ -16,7 +20,16 @@ from winslow.client.websocket import RemoteAppClient
 from winslow.conf import settings
 from winslow.constants import Mode
 from winslow.exceptions import MisconfigurationError, ReviewCycleError
-from winslow.review import ReviewFolder, fingerprint
+from winslow.model import ReviewEdge
+from winslow.review import files as review_files
+from winslow.review import (
+    Edge,
+    ReviewFolder,
+    carried_from,
+    fingerprint,
+    producer_edges,
+    review_passed,
+)
 from winslow.session import Session, SessionRegistry
 from winslow.task.status import PASSING_STATUSES as PASSING
 from winslow.task.status import TaskStatus as S
@@ -575,6 +588,10 @@ def test_failures_at_the_limit_wait_for_a_person(project):
         ("failures: []\nfingerprint: 17\n", "has fingerprint: 17, which is not text"),
         ("failures: [one]\nfingerprint: a\n", "has a failure that is not a mapping"),
         (
+            "failures: []\nfingerprint: a\nafter: 17\n",
+            "has after: 17, which is not text",
+        ),
+        (
             "failures: []\nfingerprint: a\nnote: !!binary aGk=\n",
             "holds a value that is not JSON data",
         ),
@@ -769,6 +786,11 @@ def test_fingerprint_follows_a_link_and_names_a_path_it_cannot_read(tmp_path):
             "Draft is a Producer and does not define review_fingerprint",
         ),
         ("forgotten-mixin", "CheckDraft is a Reviewer, and none of its dependencies"),
+        (
+            "unknown-review-type",
+            r"CheckDraft sets content_types = \('fact',\), and no producer",
+        ),
+        ("content-types-empty-name", r"Draft sets content_types = \['wording', ''\]"),
     ],
 )
 def test_a_wrong_declaration_stops_the_workflow_at_startup(project, workflow, named):
@@ -985,3 +1007,505 @@ def test_dependency_statuses_serves_the_producers_of_a_reviewer(project):
     assert {(s.label, s.status) for s in statuses} >= {
         (c, "COMPLETED") for c in CHAPTERS
     }
+
+
+# --- typed changes -------------------------------------------------------------------
+
+SECTIONS = ("write-section (1)", "write-section (2)")
+TYPED = ("review-texts", "check-section-facts", "edit-sections")
+AUDIT = "audit-sections"
+
+
+def write_section(story, label, text):
+    """Write the text of the section and return its fingerprint."""
+    path = story.root / "work" / f"section-{label[-2]}.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text)
+    return story[label].review_fingerprint()
+
+
+def typed_story(project):
+    """Return a story whose sections each typed reviewer passed."""
+    story = Story(project)
+    for label in SECTIONS:
+        write_section(story, label, "draft")
+    for reviewer in (*TYPED, AUDIT):
+        passing(story, reviewer)
+    return story
+
+
+def change_by(story, reviewer, label, text, types, failures=None):
+    """Let the reviewer change the section during its review, and write its
+    round with the types of the change."""
+    task = story[reviewer]
+    fingerprints = task.get_fingerprints()
+    write_section(story, label, text)
+    key = story.key(label)
+    return task.write_review(
+        {key: failures} if failures else {}, fingerprints, {key: types}
+    )
+
+
+def typed_round(story, reviewer, label, data):
+    """Write the next round of the reviewer by hand, with one file."""
+    folder = story[reviewer].review_folder
+    path = folder.round_path(folder.last_round + 1) / f"{story.key(label)}.yaml"
+    path.parent.mkdir(parents=True)
+    path.write_text(yaml.safe_dump({"failures": [], "actioned": False, **data}))
+    return path
+
+
+def typed_states(story, label, reviewers=TYPED):
+    """Return {reviewer label: (state, carried)} of the section with each of
+    the reviewers."""
+    labels = {story.key(reviewer): reviewer for reviewer in reviewers}
+    return {
+        labels[review.reviewer]: (review.state.value, review.carried)
+        for review in story[label].review_states()
+        if review.reviewer in labels
+    }
+
+
+def asked(project):
+    path = project / "work" / "accepts-asked.txt"
+    return len(path.read_text().splitlines()) if path.exists() else 0
+
+
+def test_a_typed_change_asks_only_the_reviewers_of_its_type(project):
+    story = typed_story(project)
+    section = story[SECTIONS[0]]
+
+    change_by(story, "review-texts", SECTIONS[0], "reworded", ["wording"])
+
+    # review-texts made the change, and check-section-facts reviews facts only.
+    assert typed_states(story, SECTIONS[0]) == {
+        "review-texts": ("passed", True),
+        "check-section-facts": ("passed", True),
+        "edit-sections": ("review", False),
+    }
+    assert story.statuses("check", *TYPED) == {
+        **dict.fromkeys(SECTIONS, "COMPLETED"),
+        "review-texts": "COMPLETED",
+        "check-section-facts": "COMPLETED",
+        "edit-sections": "ACTION_REQUIRED",
+    }
+    assert [story[r].review_folder.last_round for r in TYPED] == [2, 1, 1]
+    facts = story["check-section-facts"]
+    assert [(r.producer, r.carried) for r in facts.review_states()] == [
+        (story.key(SECTIONS[0]), True),
+        (story.key(SECTIONS[1]), False),
+    ]
+    # A project that reads the folders by path reads the same rule.
+    folders = [story[r].review_folder.path for r in TYPED]
+    edges = producer_edges(
+        folders, section.identity_key, lambda *change: True, section.content_types
+    )
+    fingerprint_now = section.review_fingerprint()
+    assert [edge.types for edge in edges] == [frozenset({"wording"})]
+    assert review_passed(
+        facts.review_folder.path, section.identity_key, fingerprint_now, edges, ["fact"]
+    )
+    assert not review_passed(
+        story["edit-sections"].review_folder.path,
+        section.identity_key,
+        fingerprint_now,
+        edges,
+        None,
+    )
+
+
+def test_a_typed_change_of_a_reviewed_type_asks_that_reviewer(project):
+    story = typed_story(project)
+
+    change_by(story, "review-texts", SECTIONS[0], "a new date", ["fact"])
+
+    assert typed_states(story, SECTIONS[0]) == {
+        "review-texts": ("passed", True),
+        "check-section-facts": ("review", False),
+        "edit-sections": ("review", False),
+    }
+
+
+def test_an_untyped_change_after_a_typed_change_asks_every_reviewer(project):
+    story = typed_story(project)
+    change_by(story, "review-texts", SECTIONS[0], "reworded", ["wording"])
+
+    write_section(story, SECTIONS[0], "rewritten by the producer")
+
+    assert typed_states(story, SECTIONS[0]) == dict.fromkeys(TYPED, ("review", False))
+
+
+def test_two_typed_changes_in_a_row_carry_over_together(project):
+    story = typed_story(project)
+
+    change_by(story, "review-texts", SECTIONS[0], "reworded", ["wording"])
+    change_by(story, "edit-sections", SECTIONS[0], "reworded again", ["wording"])
+
+    assert typed_states(story, SECTIONS[0]) == {
+        # The change of edit-sections is of a type that review-texts reviews.
+        "review-texts": ("review", False),
+        "check-section-facts": ("passed", True),
+        "edit-sections": ("passed", True),
+    }
+
+
+def test_two_typed_changes_from_one_fingerprint_do_not_join(project):
+    story = typed_story(project)
+    before = story[SECTIONS[0]].review_fingerprint()
+    first = write_section(story, SECTIONS[0], "reworded by review-texts")
+    second = write_section(story, SECTIONS[0], "reworded by edit-sections")
+    for reviewer, after in (("review-texts", first), ("edit-sections", second)):
+        typed_round(
+            story,
+            reviewer,
+            SECTIONS[0],
+            {"fingerprint": before, "changes": ["wording"], "after": after},
+        )
+
+    write_section(story, SECTIONS[0], "both rewordings")
+
+    assert typed_states(story, SECTIONS[0])["check-section-facts"] == ("review", False)
+    # Each after can hold the change of the other author, so both are refused.
+    write_section(story, SECTIONS[0], "reworded by edit-sections")
+    assert typed_states(story, SECTIONS[0])["check-section-facts"] == ("review", False)
+    assert [edge.accepted for edge in story[SECTIONS[0]]._edges()] == [False, False]
+    assert asked(project) == 0
+
+
+def test_a_change_inside_the_window_of_another_change_asks_the_reviewers(project):
+    story = typed_story(project)
+    texts, editor = story["review-texts"], story["edit-sections"]
+    key = story.key(SECTIONS[0])
+    # Both reviewers read the same version.
+    read_by_texts, read_by_editor = texts.get_fingerprints(), editor.get_fingerprints()
+
+    # edit-sections corrects a date, and review-texts rewords the sentence
+    # after it. The fingerprint after the rewording holds the new date too.
+    write_section(story, SECTIONS[0], "a new date")
+    editor.write_review({}, read_by_editor, {key: ["fact"]})
+    write_section(story, SECTIONS[0], "a new date, reworded")
+    texts.write_review({}, read_by_texts, {key: ["wording"]})
+
+    # check-section-facts did not read the new date.
+    assert typed_states(story, SECTIONS[0])["check-section-facts"] == ("review", False)
+
+
+def test_an_empty_content_types_carries_over_each_typed_change(project):
+    story = typed_story(project)
+
+    change_by(story, "review-texts", SECTIONS[0], "reworded", ["wording"])
+    change_by(story, "edit-sections", SECTIONS[0], "a new date", ["fact"])
+
+    assert typed_states(story, SECTIONS[0], (AUDIT,)) == {AUDIT: ("passed", True)}
+    assert story.statuses("check", AUDIT)[AUDIT] == "COMPLETED"
+    write_section(story, SECTIONS[0], "rewritten by the producer")
+    assert typed_states(story, SECTIONS[0], (AUDIT,)) == {AUDIT: ("review", False)}
+
+
+def test_a_reviewer_carries_over_a_revert(project):
+    story = typed_story(project)
+    start = story[SECTIONS[0]].review_fingerprint()
+
+    change_by(story, "review-texts", SECTIONS[0], "reworded", ["wording"])
+    middle = story[SECTIONS[0]].review_fingerprint()
+    change_by(story, "edit-sections", SECTIONS[0], "draft", ["wording"])
+    change_by(story, "review-texts", SECTIONS[0], "reworded at last", ["wording"])
+
+    assert typed_states(story, SECTIONS[0])["check-section-facts"] == ("passed", True)
+    edges = story[SECTIONS[0]]._edges()
+    assert carried_from(edges, "a third reviewer", frozenset({"fact"}), start) == {
+        start,
+        middle,
+        story[SECTIONS[0]].review_fingerprint(),
+    }
+
+
+def test_carried_from_ends_on_a_cycle_and_skips_the_edges_that_wake():
+    def edge(author, before, after, types=("wording",), accepted=True):
+        return Edge(author, 1, frozenset(types), before, after, accepted)
+
+    edges = [
+        edge("a", "x", "y"),
+        edge("b", "y", "x"),
+        edge("a", "y", "z", types=("fact",)),
+        edge("b", "x", "w", accepted=False),
+    ]
+
+    assert carried_from(edges, "c", frozenset({"fact"}), "x") == {"x", "y"}
+    # The author of an accepted edge carries over it, whatever its type.
+    assert carried_from(edges, "a", frozenset({"fact"}), "x") == {"x", "y", "z"}
+    assert carried_from(edges, "c", None, "x") == {"x"}
+    assert carried_from(edges, "c", frozenset(), "x") == {"x", "y", "z"}
+
+
+@pytest.mark.parametrize("answer", ["no", "raise"])
+def test_a_refused_change_asks_every_reviewer_and_is_asked_once(
+    project, caplog, answer
+):
+    story = typed_story(project)
+    (project / "work" / "accepts.txt").write_text(answer)
+
+    change_by(story, "review-texts", SECTIONS[0], "reworded", ["wording"])
+
+    with caplog.at_level("ERROR"):
+        for _ in range(3):
+            assert typed_states(story, SECTIONS[0]) == dict.fromkeys(
+                TYPED, ("review", False)
+            )
+        story.statuses("check", *TYPED)
+    assert asked(project) == 1
+    (edge,) = story[SECTIONS[0]]._edges()
+    assert not edge.accepted
+    raised = any("accepts_change raised" in r.getMessage() for r in caplog.records)
+    assert raised is (answer == "raise")
+
+
+@pytest.mark.parametrize(
+    "changes, problem",
+    [
+        ({"changes": ["wordng"], "after": None}, "does not declare"),
+        ({"changes": "wording", "after": None}, "is not a list of types"),
+        ({"changes": ["wording"]}, "has changes but no after"),
+        ({"after": None}, "has after but no changes"),
+    ],
+)
+def test_a_wrong_change_in_a_file_makes_no_edge_and_a_warning(
+    project, caplog, changes, problem
+):
+    story = typed_story(project)
+    before = story[SECTIONS[0]].review_fingerprint()
+    after = write_section(story, SECTIONS[0], "reworded")
+    data = {key: after if key == "after" else value for key, value in changes.items()}
+    path = typed_round(
+        story, "review-texts", SECTIONS[0], {"fingerprint": before, **data}
+    )
+
+    with caplog.at_level("WARNING"):
+        assert typed_states(story, SECTIONS[0])["check-section-facts"] == (
+            "review",
+            False,
+        )
+
+    warnings = [r.getMessage() for r in caplog.records if str(path) in r.getMessage()]
+    assert warnings and problem in warnings[0]
+    assert "['fact', 'wording']" in warnings[0]
+
+
+def test_write_review_writes_after_and_refuses_an_undeclared_type(project):
+    story = typed_story(project)
+    reviewer = story["review-texts"]
+    key = story.key(SECTIONS[0])
+    fingerprints = reviewer.get_fingerprints()
+
+    with pytest.raises(ReviewCycleError, match="declares in content_types"):
+        reviewer.write_review({}, fingerprints, {key: ["style"]})
+    with pytest.raises(ReviewCycleError, match="does not review"):
+        reviewer.write_review({}, fingerprints, {story.key(CHAPTERS[0]): ["fact"]})
+    after = write_section(story, SECTIONS[0], "reworded")
+    folder = reviewer.write_review({}, fingerprints, {key: ["wording"]})
+
+    assert yaml.safe_load((folder / f"{key}.yaml").read_text()) == {
+        "failures": [],
+        "actioned": False,
+        "fingerprint": fingerprints[key],
+        "changes": ["wording"],
+        "after": after,
+    }
+    other = story.key(SECTIONS[1])
+    assert set(yaml.safe_load((folder / f"{other}.yaml").read_text())) == {
+        "failures",
+        "actioned",
+        "fingerprint",
+    }
+
+
+def test_failures_with_a_change_ask_the_producer_and_its_fix_asks_all(project):
+    story = typed_story(project)
+
+    change_by(
+        story, "check-section-facts", SECTIONS[0], "a new date", ["fact"], [FAILURE]
+    )
+
+    # The failures stand for the work after the change of the reviewer.
+    assert story[SECTIONS[0]].get_review_failures() == {
+        story.key("check-section-facts"): [FAILURE]
+    }
+    assert typed_states(story, SECTIONS[0])["check-section-facts"] == ("fix", False)
+    assert story.statuses("check", SECTIONS[0]) == {SECTIONS[0]: "ACTION_REQUIRED"}
+
+    write_section(story, SECTIONS[0], "fixed by the producer")
+
+    assert typed_states(story, SECTIONS[0]) == dict.fromkeys(TYPED, ("review", False))
+
+
+def test_a_carried_producer_uses_none_of_the_limit(project):
+    story = typed_story(project)
+    facts = story["check-section-facts"]
+    change_by(story, "review-texts", SECTIONS[0], "reworded", ["wording"])
+    write_section(story, SECTIONS[1], "edited by a person")
+    assert typed_states(story, SECTIONS[0])["check-section-facts"] == ("passed", True)
+
+    passing(story, "check-section-facts")
+
+    counts = [facts._review_count(story[label]) for label in SECTIONS]
+    assert counts == [1, 2]
+    assert typed_states(story, SECTIONS[0])["check-section-facts"] == ("passed", False)
+
+
+def test_a_round_whose_files_all_repeat_through_a_carry_counts(project):
+    story = typed_story(project)
+    facts = story["check-section-facts"]
+    change_by(story, "review-texts", SECTIONS[0], "reworded", ["wording"])
+
+    # The new round has no reason: section 1 repeats through the carry, and
+    # section 2 did not change.
+    passing(story, "check-section-facts")
+
+    counts = [facts._review_count(story[label]) for label in SECTIONS]
+    assert counts == [2, 2]
+
+
+def test_the_removal_of_a_folder_asks_the_reviewers_that_carried_its_edges(project):
+    story = typed_story(project)
+    change_by(story, "review-texts", SECTIONS[0], "reworded", ["wording"])
+    assert typed_states(story, SECTIONS[0])["check-section-facts"] == ("passed", True)
+
+    shutil.rmtree(story["review-texts"].review_folder.path)
+
+    assert typed_states(story, SECTIONS[0]) == dict.fromkeys(TYPED, ("review", False))
+
+
+def test_review_files_serves_the_edges(project):
+    story = typed_story(project)
+    before = story[SECTIONS[0]].review_fingerprint()
+    change_by(story, "review-texts", SECTIONS[0], "reworded", ["wording"])
+    key = story.key(SECTIONS[0])
+    local = story.client.review_files(key)
+
+    process = ServedProcess(story.registry).start()
+    client = RemoteAppClient(process.url, token=TOKEN).connect()
+    try:
+        remote = client.session(story.session.session_id).review_files(key)
+    finally:
+        client.close()
+        process.stop()
+    (served,) = call_tools(
+        mcp_app(story.registry),
+        [("review_files", {"session_id": story.session.session_id, "task_key": key})],
+    )
+
+    texts = story.key("review-texts")
+    expected = ReviewEdge(
+        author=texts,
+        round=2,
+        types=("wording",),
+        before=before,
+        after=story[SECTIONS[0]].review_fingerprint(),
+        accepted=True,
+    )
+    assert local.producer[texts].edges == (expected,)
+    assert local.producer[story.key("edit-sections")].edges == ()
+    assert remote == local
+    assert served["producer"][texts]["edges"] == [
+        {**dataclasses.asdict(expected), "types": ["wording"]}
+    ]
+
+
+def test_an_unreadable_old_file_makes_no_edge_and_one_warning(
+    project, caplog, monkeypatch
+):
+    story = typed_story(project)
+    change_by(story, "review-texts", SECTIONS[0], "reworded", ["wording"])
+    old = story["review-texts"].review_folder.round_path(1)
+    (old / f"{story.key(SECTIONS[0])}.yaml").write_text("failures: [\n")
+    # A new process reads the folders again.
+    monkeypatch.setattr(review_files, "_INDEX", {})
+
+    with caplog.at_level("WARNING"):
+        for _ in range(2):
+            assert typed_states(story, SECTIONS[0])["check-section-facts"] == (
+                "passed",
+                True,
+            )
+
+    warnings = [r.getMessage() for r in caplog.records if str(old) in r.getMessage()]
+    assert len(warnings) == 1
+    assert "is unreadable" in warnings[0]
+
+
+def test_a_check_with_no_new_round_parses_no_file(project, monkeypatch):
+    story = typed_story(project)
+    change_by(story, "review-texts", SECTIONS[0], "reworded", ["wording"])
+    write_section(story, SECTIONS[1], "edited by a person")
+    first = story.statuses("check", *TYPED, AUDIT)
+    parsed = []
+    read = review_files.ReviewFile.read.__func__
+    monkeypatch.setattr(
+        review_files.ReviewFile,
+        "read",
+        classmethod(
+            lambda cls, path, number: parsed.append(path) or read(cls, path, number)
+        ),
+    )
+
+    assert story.statuses("check", *TYPED, AUDIT) == first
+    assert parsed == []
+
+
+def test_the_index_reads_a_round_again_when_its_files_change(project):
+    story = typed_story(project)
+    folder = story["review-texts"].review_folder
+    before = story[SECTIONS[0]].review_fingerprint()
+    after = write_section(story, SECTIONS[0], "reworded")
+    # An agent makes the round folder before it writes the file in it.
+    (folder.round_path(2)).mkdir()
+    assert typed_states(story, SECTIONS[0])["check-section-facts"] == ("review", False)
+
+    path = folder.round_path(2) / f"{story.key(SECTIONS[0])}.yaml"
+    path.write_text(
+        yaml.safe_dump(
+            {"failures": [], "fingerprint": before, "changes": ["wording"]}
+            | {"after": after}
+        )
+    )
+    assert typed_states(story, SECTIONS[0])["check-section-facts"] == ("passed", True)
+
+    # A person edits the passed last file in place: it read the new words.
+    path.write_text(yaml.safe_dump({"failures": [], "fingerprint": after}))
+    assert typed_states(story, SECTIONS[0])["review-texts"] == ("passed", False)
+
+    # A removed folder leaves the index.
+    shutil.rmtree(folder.path)
+    assert typed_states(story, SECTIONS[0])["review-texts"] == ("review", False)
+    assert os.path.abspath(folder.path) not in review_files._INDEX
+
+
+@pytest.mark.parametrize(
+    "declared, names",
+    [
+        ("fact", {"fact"}),
+        (("fact", "wording"), {"fact", "wording"}),
+        (["fact", "wording"], {"fact", "wording"}),
+        ((), set()),
+        ("", set()),
+    ],
+)
+def test_content_types_take_the_forms_of_groups(declared, names):
+    class Work(Producer, Task):
+        content_types = declared
+
+        def review_fingerprint(self):
+            return "work"
+
+    class Check(Reviewer, Task):
+        content_types = declared
+
+    assert Work.get_content_types() == frozenset(names)
+    assert Check.get_content_types() == frozenset(names)
+
+
+def test_a_reviewer_with_no_content_types_reviews_every_change():
+    class Check(Reviewer, Task):
+        pass
+
+    assert Check.get_content_types() is None

@@ -1,10 +1,11 @@
 """How the graph and the reads use the reviews: the relation between the tasks,
 the startup checks, and the review files of a task for a client."""
 
+from winslow.util import to_tuple
 from winslow.exceptions import MisconfigurationError
-from winslow.model import ProducerReview, ReviewerFiles, ReviewFiles
+from winslow.model import ProducerReview, ReviewEdge, ReviewerFiles, ReviewFiles
 
-from .mixins import Producer, Reviewer
+from .mixins import Producer, Reviewer, _Reads
 
 
 def is_review_task(task):
@@ -39,6 +40,7 @@ def check_reviews(tasks):
     for task in eligible:
         if isinstance(task, Reviewer):
             _check_reviews_a_producer(task)
+            _check_content_types(task)
 
 
 def review_files(task):
@@ -53,7 +55,11 @@ def review_files(task):
         )
         return ReviewFiles(reviewer=reviewer, producer=None)
     if isinstance(task, Producer):
-        producer = {r.identity_key: _producer_review(task, r) for r in task.reviewers}
+        fingerprint, reads = task._fingerprint(), _Reads()
+        producer = {
+            r.identity_key: _producer_review(task, r, fingerprint, reads)
+            for r in task.reviewers
+        }
         return ReviewFiles(reviewer=None, producer=producer)
     return ReviewFiles(reviewer=None, producer=None)
 
@@ -84,6 +90,19 @@ def _check_declaration(task_class):
             f"the method, and return a text that changes when the work changes, for "
             f"example: return fingerprint(path_of_the_work)."
         )
+    content_types = task_class.content_types
+    if is_producer and not _are_type_names(content_types):
+        raise MisconfigurationError(
+            f"{name} sets content_types = {content_types!r} - write one name or a "
+            f'sequence of non-empty names, for example content_types = ("fact", "wording").'
+        )
+    if not is_producer and not (
+        content_types is None or _are_type_names(content_types)
+    ):
+        raise MisconfigurationError(
+            f"{name} sets content_types = {content_types!r} - write None to review "
+            f'every change, or one name or a sequence of non-empty names, for example "fact".'
+        )
     if is_producer and task_class.is_premier:
         raise MisconfigurationError(
             f"{name} is a premier Producer - every task depends on a premier task, so "
@@ -100,10 +119,50 @@ def _check_reviews_a_producer(reviewer):
         )
 
 
-def _producer_review(producer, reviewer):
+def _are_type_names(value):
+    """True for an empty value, one non-empty name, or a sequence of non-empty
+    names: the forms that groups takes."""
+    return not value or all(isinstance(item, str) and item for item in to_tuple(value))
+
+
+def _check_content_types(reviewer):
+    """Raise when the reviewer reviews a type that no producer of it declares.
+    The graph links the reviews later, so the producers come from
+    should_review, as in link_reviews."""
+    if reviewer.get_content_types() is None:
+        return
+    producers = [
+        dep
+        for dep in reviewer.dependent_tasks
+        if isinstance(dep, Producer) and reviewer.should_review(dep)
+    ]
+    declared = sorted({name for dep in producers for name in dep.get_content_types()})
+    unknown = sorted(reviewer.get_content_types() - set(declared))
+    if unknown:
+        raise MisconfigurationError(
+            f"{type(reviewer).__name__} sets content_types = {reviewer.content_types!r}, "
+            f"and no producer that it reviews declares {unknown} in content_types - "
+            f"the producers declare {declared}. Add the types to content_types of a "
+            f"producer, or remove them from content_types."
+        )
+
+
+def _producer_review(producer, reviewer, fingerprint, reads):
     file = reviewer.review_folder.last_file(producer.identity_key)
     return ProducerReview(
         round=file.round if file else None,
         path=str(file.path.resolve()) if file else None,
-        state=reviewer._review_of(producer, producer._fingerprint()).state.value,
+        state=reviewer._review_of(producer, fingerprint, reads).state.value,
+        edges=tuple(
+            ReviewEdge(
+                author=edge.author,
+                round=edge.round,
+                types=tuple(sorted(edge.types)),
+                before=edge.before,
+                after=edge.after,
+                accepted=edge.accepted,
+            )
+            for edge in reads.edges_of(producer)
+            if edge.author == reviewer.identity_key
+        ),
     )

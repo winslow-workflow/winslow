@@ -6,6 +6,33 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and Winslow follows [Semantic Versioning](https://semver.org/) (pre-1.0: minor
 versions may include breaking changes).
 
+## [Unreleased]
+
+### Added
+
+- A change of the work can name its type. A producer declares `content_types`, and a reviewer declares
+  `content_types` (`None` by default: every change). A reviewer that changes the work writes `changes`, the types of
+  its change, and `after`, the fingerprint after it, into its file, or passes `changes` to
+  `write_review(failures, fingerprints, changes=None)`, which reads `after` itself. A typed change asks only the
+  reviewers of its types, and not the reviewer that made it: their reviews carry over, with `carried` in their
+  `Review`. A workflow that declares no type behaves as before.
+- `Producer.accepts_change(types, before, after)` refuses a typed change, which then asks every reviewer.
+- `Producer.review_states()` and `Reviewer.review_states()` return the `Review` of each pair.
+- `winslow.review.producer_edges(folders, producer_key, accepts, content_types)` and
+  `winslow.review.review_passed(folder, producer_key, fingerprint, edges, content_types)` read the same state from
+  the folders by path. `Edge` and `carried_from` are exported from `winslow.review` too.
+- The `review_files` read serves the `edges` of each reviewer of a producer.
+
+### Changed
+
+- A typed change that a review carries over uses none of the limit of the reviewer.
+- Failures in a file with `changes` and `after` stand for the work after the change of the reviewer.
+
+### Migration
+
+- A project that compares the fingerprints in the review files itself sees a carried review as not passed. Read the
+  state with `review_states()`, or with `producer_edges` and `review_passed`, instead.
+
 ## [0.10.0] — 2026-12-02
 
 ### Changed

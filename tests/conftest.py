@@ -3,6 +3,8 @@ import pytest
 from winslow.conf import settings
 from winslow.constants import Mode
 from winslow.orchestrator import OrchestratorConfig
+from winslow.review import files as review_files
+from winslow.review import mixins as review_mixins
 from winslow.state import FileStateStore
 
 from harness import E2E_REPO, build_workflow, workflow_repo
@@ -13,6 +15,16 @@ def isolated_state_dir(tmp_path, monkeypatch):
     """Point every state read and write at a per-test directory. The app
     otherwise reads and mutates the real state dir under the CWD."""
     monkeypatch.setattr(settings, "STATE_DIR", str(tmp_path / "state"))
+
+
+@pytest.fixture(autouse=True)
+def fresh_review_caches(monkeypatch):
+    """Start each test with empty review caches. They live for the process,
+    and the tests share identity keys and fingerprints."""
+    monkeypatch.setattr(review_files, "_INDEX", {})
+    monkeypatch.setattr(review_files, "_WARNED", set())
+    monkeypatch.setattr(review_mixins, "_ACCEPTED", {})
+    monkeypatch.setattr(review_mixins, "_ACCEPTED_LOCKS", {})
 
 
 @pytest.fixture

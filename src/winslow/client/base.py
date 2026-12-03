@@ -378,7 +378,7 @@ class SessionClient(Port):
         result=ReviewFiles,
         doc="Return the ReviewFiles of one task: for a reviewer, its folder, its "
         "next round and the fingerprints; for a producer, its file with each "
-        "reviewer, with absolute paths.",
+        "reviewer and the edges of that reviewer, with absolute paths.",
     )
     record_detail = Read(
         requires=Permission.VIEW_TASK,

@@ -288,10 +288,12 @@ class McpEndpoint:
         """The review files of one task, with absolute paths. For a reviewer:
         its folder, the number of its next round, and the fingerprint of each
         producer, to write into its file in quotes. For a producer: its file
-        with each reviewer, the round, and the state: passed, review, fix,
-        declined or limit. Make the reviewer folder when it is missing, write a
-        round into a temporary folder in it, then rename that to
-        review-<next_round>."""
+        with each reviewer, the round, the state: passed, review, fix,
+        declined or limit, and the typed changes of that reviewer (edges). Make
+        the reviewer folder when it is missing, write a round into a temporary
+        folder in it, then rename that to review-<next_round>. A reviewer that
+        changed the work adds changes, a list of types, and after, the
+        fingerprint after its change."""
         return await self._read(
             SessionClient.review_files, task_key, session_id=session_id
         )
