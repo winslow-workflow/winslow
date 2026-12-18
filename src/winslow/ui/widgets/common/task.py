@@ -50,4 +50,7 @@ class TaskRowBase(Widget):
         return self.w_task
 
     def watch_log_line(self, line):
-        self.query_one(InlineLog).content = line
+        # The watcher fires at the mount too. A row that mounts while the
+        # app exits has no children yet.
+        for log in self.query(InlineLog).results():
+            log.content = line

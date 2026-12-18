@@ -202,6 +202,9 @@ class RecordRow(TaskRowBase):
     def _paint(self):
         """Paint from the current state. The deferred call after the mount
         must not carry a status captured at mount time."""
+        # A row that mounts while its pane is removed has no labels to paint.
+        if not self.query(".icon"):
+            return
         status = self.status
         if self._outcome is None and self._running_since is None:
             self._running_since = time.time()
@@ -252,6 +255,13 @@ class BatchCard(Widget):
     def __init__(self, view, infos_by_key, *args, **kwargs):
         self.view = view
         self._infos_by_key = infos_by_key
+        # Built here and not in compose: an event can refresh the title of a
+        # card that never composed (see HistoryPane.on_batch_created).
+        ts = datetime.fromtimestamp(view.created_at).strftime("%H:%M:%S")
+        short_uuid = str(view.uuid)[:8]
+        self._title_prefix = f" {view.action}  ·  {ts}  ·  {short_uuid}"
+        if view.submitter:
+            self._title_prefix += f"  ·  {view.submitter}"
         super().__init__(*args, **kwargs)
 
     def refresh_title(self):
@@ -264,12 +274,6 @@ class BatchCard(Widget):
 
     def compose(self) -> ComposeResult:
         view = self.view
-        ts = datetime.fromtimestamp(view.created_at).strftime("%H:%M:%S")
-        short_uuid = str(view.uuid)[:8]
-        self._title_prefix = f" {view.action}  ·  {ts}  ·  {short_uuid}"
-        if view.submitter:
-            self._title_prefix += f"  ·  {view.submitter}"
-
         options = view.options or {}
         pills = [(label, cls) for attr, label, cls in _FLAG_PILLS if options.get(attr)]
 
@@ -466,8 +470,14 @@ class HistoryPane(QuerySearchMixin, Widget):
                 )
             return
         scroll = self.query_one(VerticalScroll)
+        # An event can arrive while the app exits or the pane is removed. The
+        # mount then raises or mounts nothing, and the card would never compose.
+        if not scroll.is_attached:
+            return
         card = BatchCard(BatchView.from_batch_info(event.info), self._infos_by_key)
         await scroll.mount(card, before=0)
+        if not card.is_attached:
+            return
         self._register_card(card)
         self._register_rows(card)
         self._apply_visibility()
