@@ -7,7 +7,7 @@ key, with a folder for each round and a file for each producer in it.
 
 - files: the folders, the rounds and the files on disk
 - fingerprint: the digest of the work of a producer
-- state: the state of one producer with one reviewer, and the typed changes
+- state: the state of one producer with one reviewer, and the declared changes
 - mixins: Reviewer and Producer
 - relation: the relation between the tasks, the startup checks, the reads
 """

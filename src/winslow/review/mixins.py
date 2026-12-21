@@ -45,6 +45,9 @@ class Reviewer:
     ``class CheckFacts(Reviewer, Task)``."""
 
     max_reviews = 5
+    # Self review cycles can cause unnecessary loops. Enable it only when a
+    # task explicitly needs this behavior.
+    reviews_own_changes = False
     # The types of change that ask this reviewer for a new review. None asks
     # it for each change. An untyped change asks each reviewer.
     content_types = None
@@ -58,6 +61,9 @@ class Reviewer:
         producer, or changed the producer, or had no reason (see _review_count).
         A passed round of a changed producer does not count."""
         return self.max_reviews
+
+    def get_reviews_own_changes(self):
+        return self.reviews_own_changes
 
     @classmethod
     def get_content_types(cls):
@@ -88,24 +94,25 @@ class Reviewer:
         key to its failures; a producer that is left out passes. fingerprints
         is the result of get_fingerprints() when the review started. changes
         maps a producer key to the types of the change of its work that this
-        reviewer made in the review. The file of such a producer also holds
-        the fingerprint after the change, read now."""
+        reviewer made in the review, and an empty list declares a change with
+        no type. The file of such a producer also holds the fingerprint after
+        the change, read now."""
         keys = self._reviewed_keys()
         changes = changes or {}
         self._check_failure_keys(failures, keys)
         self._check_fingerprints(fingerprints, keys)
         self._check_changes(changes, keys)
         tasks = {task.identity_key: task for task in self.reviewed_tasks}
+        # Only a key of changes writes after. The fingerprint now does not
+        # show which party changed the work, and a wrong after passes work
+        # that no reviewer read.
         data_by_key = {
             key: {
                 "failures": self._checked_failures(key, failures.get(key, [])),
                 "actioned": False,
                 "fingerprint": fingerprints[key],
-                **(
-                    {"changes": list(changes[key]), "after": tasks[key]._fingerprint()}
-                    if changes.get(key)
-                    else {}
-                ),
+                **({"changes": list(changes[key])} if changes.get(key) else {}),
+                **({"after": tasks[key]._fingerprint()} if key in changes else {}),
             }
             for key in keys
         }
@@ -172,8 +179,13 @@ class Reviewer:
         return Review(self.identity_key, task.identity_key, state, failures, is_carried)
 
     def _carried(self, edges, start):
-        types = self.get_content_types()
-        return carried_from(edges, self.identity_key, types, start)
+        return carried_from(
+            edges,
+            self.identity_key,
+            self.get_content_types(),
+            start,
+            self.get_reviews_own_changes(),
+        )
 
     def _reviewed_keys(self):
         return tuple(task.identity_key for task in self.reviewed_tasks)
@@ -309,7 +321,7 @@ class Reviewer:
                     f"{self}: write_review takes a list of content types for {key}, "
                     f"got {types!r} - use the types that "
                     f"{type(tasks[key]).__name__} declares in content_types: "
-                    f"{list(declared)}."
+                    f"{sorted(declared)}, or an empty list for a change with no type."
                 )
 
 
@@ -362,9 +374,10 @@ class Producer:
 
     def accepts_change(self, types, before, after):
         """Return True when a change of these types, from fingerprint before to
-        fingerprint after, may carry a review over. The default returns True.
-        Override it to compare the work at the two fingerprints, for example
-        with a snapshot that review_fingerprint() keeps for each fingerprint."""
+        fingerprint after, may carry a review over. types is empty for a
+        change with no type. The default returns True. Override it to compare
+        the work at the two fingerprints, for example with a snapshot that
+        review_fingerprint() keeps for each fingerprint."""
         return True
 
     def review_states(self):
@@ -404,9 +417,7 @@ class Producer:
 
     def _edges(self):
         """Return the edges of this producer, from the folders of its reviewers
-        (see producer_edges). A producer that declares no type has none."""
-        if not self.get_content_types():
-            return ()
+        (see producer_edges)."""
         return producer_edges(
             [reviewer.review_folder for reviewer in self.reviewers],
             self.identity_key,

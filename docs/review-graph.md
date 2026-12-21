@@ -82,9 +82,10 @@ pipeline order. `reviewers` of a producer and `reviewed` of a reviewer are in pi
 | `constraints` | the class names of each constraint list of the task that is not empty |
 | `wakes` | for each declared type and for `untyped`, the reviewers that a change of that type asks again |
 
-`wakes` is the answer of `winslow.review.state.wakes()` for each reviewer. An untyped change, such as each fix of
-the producer itself, asks every reviewer. A reviewer that makes a change is not asked again by it, so a typed change
-asks the reviewers of its row except its author.
+`wakes` is the answer of `winslow.review.state.wakes()` for each reviewer. A change that nobody declares, such as
+each fix of the producer itself, asks every reviewer. A change that a reviewer declares asks the reviewers of its
+row, and its author only where the author
+[reviews its own changes](review-cycle.md#a-reviewer-declares-its-change).
 
 ## The schema
 

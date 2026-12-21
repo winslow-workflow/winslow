@@ -6,6 +6,37 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and Winslow follows [Semantic Versioning](https://semver.org/) (pre-1.0: minor
 versions may include breaking changes).
 
+## [0.12.0] — Unreleased
+
+### Added
+
+- `Reviewer.reviews_own_changes`, `False` by default, with `get_reviews_own_changes()`. A reviewer is asked again
+  for a change that it declared only where the value is `True`.
+- A reviewer can declare a change with no type: `after` with no `changes` in its file, or an empty list for the
+  producer in the `changes` of `write_review`. A producer that declares no `content_types` has edges for such
+  changes, so its reviewers carry their reviews over their own changes.
+- `wakes`, `carried_from` and `review_passed` take `reviews_own_changes` as a last parameter, `False` by default.
+
+### Changed
+
+- A declared change with no type asks every other reviewer of the producer, also one that declares
+  `content_types`.
+
+### Migration
+
+- **A file that holds `after` and no `changes`.** Winslow warned and ignored it before. It is now a declared change
+  with no type: its author passes where it was asked, its failures stand for the work at `after`, and its round
+  counts toward the limit. The statement of 0.11.0 that a workflow which declares no type behaves as before no
+  longer holds for such a file.
+- **The limit.** The rule is unchanged: a round whose file records a change counts toward `max_reviews`. For a
+  producer with no types, `write_review` could not write such a round before, so these rounds count for the first
+  time. A reviewer that declares a change in each round that it is asked for therefore reaches `max_reviews`,
+  whatever its `reviews_own_changes`.
+- **A file with `changes` and `after` for a producer that declares no type.** Winslow now gives one warning for each
+  such file. The state of the producer is unchanged.
+- **`accepts_change`.** An override gets an empty `frozenset` as `types` for the first time, for a change with no
+  type.
+
 ## [0.11.0] — 2026-12-03
 
 ### Added

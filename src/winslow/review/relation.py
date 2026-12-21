@@ -103,6 +103,11 @@ def _check_declaration(task_class):
             f"{name} sets content_types = {content_types!r} - write None to review "
             f'every change, or one name or a sequence of non-empty names, for example "fact".'
         )
+    if not is_producer and not isinstance(task_class.reviews_own_changes, bool):
+        raise MisconfigurationError(
+            f"{name} sets reviews_own_changes = {task_class.reviews_own_changes!r} - "
+            f"write True to review its own changes again, or False, the default."
+        )
     if is_producer and task_class.is_premier:
         raise MisconfigurationError(
             f"{name} is a premier Producer - every task depends on a premier task, so "

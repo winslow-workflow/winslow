@@ -1,7 +1,7 @@
 """The state of one producer with one reviewer.
 
 The state follows from the last file of the reviewer for the producer, from
-the fingerprint of the producer now, and from the typed changes of the work
+the fingerprint of the producer now, and from the declared changes of the work
 (see Edge). It names the party that acts next::
 
       PASSED      nobody: the reviewer passed the work as it stands
@@ -27,7 +27,7 @@ class ReviewState(Enum):
 class Review:
     """The state of one producer with one reviewer. reviewer and producer are
     identity keys. failures holds the open failures (see open_failures).
-    carried is True when the state is PASSED through typed changes of the
+    carried is True when the state is PASSED through declared changes of the
     work after the review (see carried_from)."""
 
     reviewer: str
@@ -39,11 +39,11 @@ class Review:
 
 @dataclass(frozen=True)
 class Edge:
-    """A typed change of the work of one producer, which a reviewer made in a
-    round. author is the identity key of the reviewer. before is the
-    fingerprint that the round read, and after is the fingerprint after the
-    change. accepted is False when the producer refuses the change (see
-    Producer.accepts_change)."""
+    """A change of the work of one producer, which a reviewer made and declared
+    in a round. author is the identity key of the reviewer. types is empty for
+    a change with no type. before is the fingerprint that the round read, and
+    after is the fingerprint after the change. accepted is False when the
+    producer refuses the change (see Producer.accepts_change)."""
 
     author: str
     round: int
@@ -53,22 +53,29 @@ class Edge:
     accepted: bool
 
 
-def wakes(edge, reviewer_key, content_types):
+def wakes(edge, reviewer_key, content_types, reviews_own_changes=False):
     """Return True when the edge asks the reviewer for a new review. An edge
-    that the producer refuses counts as an untyped change. content_types is
-    None or a set of types."""
+    that the producer refuses asks every reviewer, its author too. content_types is
+    None or a set of types. reviews_own_changes is the value of
+    Reviewer.get_reviews_own_changes()."""
     if not edge.accepted:
         return True
     if edge.author == reviewer_key:
-        return False
-    return content_types is None or bool(edge.types & content_types)
+        return reviews_own_changes
+    # An empty set of types matches no content type. The first term asks a
+    # reviewer that declares content_types.
+    return not edge.types or content_types is None or bool(edge.types & content_types)
 
 
-def carried_from(edges, reviewer_key, content_types, start):
+def carried_from(edges, reviewer_key, content_types, start, reviews_own_changes=False):
     """Return the frozenset of fingerprints reachable from start through the
     edges that do not wake the reviewer, start included. A revert gives a
     cycle, and the visited set ends the search."""
-    quiet = [edge for edge in edges if not wakes(edge, reviewer_key, content_types)]
+    quiet = [
+        edge
+        for edge in edges
+        if not wakes(edge, reviewer_key, content_types, reviews_own_changes)
+    ]
     reached = frozenset((start,))
     while True:
         grown = reached | {edge.after for edge in quiet if edge.before in reached}
@@ -79,8 +86,8 @@ def carried_from(edges, reviewer_key, content_types, start):
 
 def current_of(file):
     """Return the fingerprint that the failures of the file stand for. A file
-    whose changes is a non-empty list of texts, and that has after, binds its
-    failures to after. Any other file binds them to fingerprint."""
+    that records a change binds its failures to after (see
+    ReviewFile.records_change). Any other file binds them to fingerprint."""
     return file.after if file.records_change else file.fingerprint
 
 
@@ -93,8 +100,7 @@ def review_state(file, fingerprint, at_limit, carried):
 
     Failures are bound to the work after the change of the reviewer, and do
     not carry over. A passed file carries over to each fingerprint of
-    carried. A refused or undeclared change of the reviewer itself is not in
-    carried, so it asks the reviewer again."""
+    carried (see carried_from)."""
     if file is None:
         is_read = False
     elif file.failures:

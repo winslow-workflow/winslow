@@ -820,6 +820,7 @@ def test_fingerprint_follows_a_link_and_names_a_path_it_cannot_read(tmp_path):
             r"CheckDraft sets content_types = \('fact',\), and no producer",
         ),
         ("content-types-empty-name", r"Draft sets content_types = \['wording', ''\]"),
+        ("own-changes-not-bool", "CheckDraft sets reviews_own_changes = 'yes'"),
     ],
 )
 def test_a_wrong_declaration_stops_the_workflow_at_startup(project, workflow, named):
@@ -1295,7 +1296,6 @@ def test_a_refused_change_asks_every_reviewer_and_is_asked_once(
         ({"changes": ["wordng"], "after": None}, "does not declare"),
         ({"changes": "wording", "after": None}, "is not a list of types"),
         ({"changes": ["wording"]}, "has changes but no after"),
-        ({"after": None}, "has after but no changes"),
     ],
 )
 def test_a_wrong_change_in_a_file_makes_no_edge_and_a_warning(
@@ -1559,3 +1559,363 @@ def test_a_reviewer_with_no_content_types_reviews_every_change():
         pass
 
     assert Check.get_content_types() is None
+
+
+# --- a reviewer and its own changes ------------------------------------------------
+
+
+def declare_by(story, reviewer, chapter, text, failures=None):
+    """Let the reviewer change the chapter during its review, and declare the
+    change with no type in its round."""
+    task = story[reviewer]
+    fingerprints = task.get_fingerprints()
+    story.write(chapter, text=text)
+    key = story.key(chapter)
+    return task.write_review(
+        {key: failures} if failures else {}, fingerprints, {key: []}
+    )
+
+
+def reviewed_chapters(project):
+    """Return a story whose chapters both reviewers passed."""
+    story = Story(project)
+    story.write(*CHAPTERS)
+    passing(story, "check-facts")
+    passing(story, "check-style")
+    return story
+
+
+def chapter_states(story, chapter=CHAPTERS[0]):
+    return [story.state(r, chapter) for r in ("check-facts", "check-style")]
+
+
+def test_a_declared_change_with_no_type_asks_every_reviewer_but_its_author(project):
+    story = reviewed_chapters(project)
+    key = story.key(CHAPTERS[0])
+    before = story[CHAPTERS[0]].review_fingerprint()
+
+    folder = declare_by(story, "check-style", CHAPTERS[0], "reworded")
+
+    # write_review records the change of a producer that declares no type.
+    assert yaml.safe_load((folder / f"{key}.yaml").read_text()) == {
+        "failures": [],
+        "actioned": False,
+        "fingerprint": before,
+        "after": story[CHAPTERS[0]].review_fingerprint(),
+    }
+    other = story.key(CHAPTERS[1])
+    assert "after" not in yaml.safe_load((folder / f"{other}.yaml").read_text())
+    assert story.statuses("check", "check-facts", "check-style") == {
+        **dict.fromkeys(CHAPTERS, "COMPLETED"),
+        "check-facts": "ACTION_REQUIRED",
+        "check-style": "COMPLETED",
+    }
+    (edge,) = story[CHAPTERS[0]]._edges()
+    assert (edge.author, edge.types, edge.accepted) == (
+        story.key("check-style"),
+        frozenset(),
+        True,
+    )
+    served = story.client.review_files(key).producer[story.key("check-style")]
+    assert [(e.types, e.accepted) for e in served.edges] == [((), True)]
+    # A project that reads the folders by path reads the same rule.
+    style, facts = (story[r].review_folder.path for r in ("check-style", "check-facts"))
+    edges = producer_edges([facts, style], key, lambda *change: True, ())
+    now = story[CHAPTERS[0]].review_fingerprint()
+    assert review_passed(style, key, now, edges, None)
+    assert not review_passed(style, key, now, edges, None, True)
+    assert not review_passed(facts, key, now, edges, None)
+
+
+def test_a_reviewer_that_reviews_its_own_changes_is_asked_for_them(
+    project, monkeypatch
+):
+    story = reviewed_chapters(project)
+    monkeypatch.setattr(type(story["check-style"]), "reviews_own_changes", True)
+
+    declare_by(story, "check-style", CHAPTERS[0], "reworded")
+
+    assert chapter_states(story) == ["review", "review"]
+    assert story.statuses("check", "check-style")["check-style"] == "ACTION_REQUIRED"
+
+
+def test_a_reviewer_that_reviews_its_own_changes_is_asked_for_a_typed_change(
+    project, monkeypatch
+):
+    story = typed_story(project)
+    monkeypatch.setattr(type(story["review-texts"]), "reviews_own_changes", True)
+
+    change_by(story, "review-texts", SECTIONS[0], "reworded", ["wording"])
+
+    assert typed_states(story, SECTIONS[0]) == {
+        "review-texts": ("review", False),
+        "check-section-facts": ("passed", True),
+        "edit-sections": ("review", False),
+    }
+
+
+def test_a_reviewer_that_reviews_its_own_changes_reaches_the_limit(
+    project, monkeypatch
+):
+    story = Story(project)
+    story.write(*CHAPTERS)
+    style = story["check-style"]
+    monkeypatch.setattr(type(style), "reviews_own_changes", True)
+    assert style.get_max_reviews() == 2
+
+    # Each round passes the chapter and rewords it once more, which asks for
+    # the next round.
+    for number in range(2):
+        declare_by(story, "check-style", CHAPTERS[0], f"reworded {number}")
+
+    counts = [style._review_count(story[chapter]) for chapter in CHAPTERS]
+    assert counts == [2, 0]
+    assert story.state("check-style", CHAPTERS[0]) == "limit"
+
+
+@pytest.mark.parametrize("own_changes", [False, True])
+def test_failures_with_a_declared_change_ask_the_producer(
+    project, monkeypatch, own_changes
+):
+    story = reviewed_chapters(project)
+    monkeypatch.setattr(type(story["check-style"]), "reviews_own_changes", own_changes)
+
+    declare_by(story, "check-style", CHAPTERS[0], "reworded", [FAILURE])
+
+    # The failures stand for the work after the change of the reviewer.
+    assert story[CHAPTERS[0]].get_review_failures() == {
+        story.key("check-style"): [FAILURE]
+    }
+    assert story.state("check-style", CHAPTERS[0]) == "fix"
+    assert story.statuses("check", CHAPTERS[0]) == {CHAPTERS[0]: "ACTION_REQUIRED"}
+
+    story.write(CHAPTERS[0], text="fixed by the producer")
+
+    assert chapter_states(story) == ["review", "review"]
+
+
+@pytest.mark.parametrize("own_changes", [False, True])
+def test_typed_failures_with_a_change_ask_the_producer_whatever_the_attribute(
+    project, monkeypatch, own_changes
+):
+    story = typed_story(project)
+    facts = story["check-section-facts"]
+    monkeypatch.setattr(type(facts), "reviews_own_changes", own_changes)
+
+    change_by(
+        story, "check-section-facts", SECTIONS[0], "a new date", ["fact"], [FAILURE]
+    )
+
+    assert typed_states(story, SECTIONS[0])["check-section-facts"] == ("fix", False)
+    assert story[SECTIONS[0]].get_review_failures() == {
+        story.key("check-section-facts"): [FAILURE]
+    }
+    assert story.statuses("check", SECTIONS[0]) == {SECTIONS[0]: "ACTION_REQUIRED"}
+
+
+def test_winslow_reads_the_getter_and_not_the_attribute(project, monkeypatch):
+    story = reviewed_chapters(project)
+    style = type(story["check-style"])
+    monkeypatch.setattr(style, "get_reviews_own_changes", lambda self: True)
+    assert style.reviews_own_changes is False
+
+    declare_by(story, "check-style", CHAPTERS[0], "reworded")
+
+    assert chapter_states(story) == ["review", "review"]
+
+
+def test_an_undeclared_change_asks_a_reviewer_that_reviews_its_own_changes(
+    project, monkeypatch
+):
+    story = reviewed_chapters(project)
+    style = story["check-style"]
+    monkeypatch.setattr(type(style), "reviews_own_changes", True)
+
+    fingerprints = style.get_fingerprints()
+    story.write(CHAPTERS[0], text="reworded")
+    style.write_review({}, fingerprints)
+
+    assert chapter_states(story) == ["review", "review"]
+
+
+def test_the_declared_word_of_a_reviewer_is_trusted_for_a_change_of_the_producer(
+    project,
+):
+    story = reviewed_chapters(project)
+    style = story["check-style"]
+    fingerprints = style.get_fingerprints()
+
+    # The producer changes the chapter during the review, and the reviewer
+    # declares the change as its own. Winslow cannot tell the two apart.
+    story.write(CHAPTERS[0], text="rewritten by the producer")
+    style.write_review({}, fingerprints, {story.key(CHAPTERS[0]): []})
+
+    assert chapter_states(story) == ["review", "passed"]
+
+
+def test_a_file_with_an_empty_changes_and_after_declares_a_change_with_no_type(
+    project, caplog
+):
+    story = reviewed_chapters(project)
+    chapter = story[CHAPTERS[0]]
+    before = chapter.review_fingerprint()
+    story.write(CHAPTERS[0], text="reworded")
+    data = {"fingerprint": before, "changes": [], "after": chapter.review_fingerprint()}
+    path = typed_round(story, "check-style", CHAPTERS[0], data)
+
+    with caplog.at_level("WARNING"):
+        assert chapter_states(story) == ["review", "passed"]
+
+    assert [edge.types for edge in chapter._edges()] == [frozenset()]
+    assert not [r for r in caplog.records if str(path) in r.getMessage()]
+
+
+def test_a_type_in_a_file_of_a_producer_that_declares_none_gives_a_warning(
+    project, caplog
+):
+    story = reviewed_chapters(project)
+    chapter = story[CHAPTERS[0]]
+    before = chapter.review_fingerprint()
+    story.write(CHAPTERS[0], text="reworded")
+    path = typed_round(
+        story,
+        "check-style",
+        CHAPTERS[0],
+        {
+            "fingerprint": before,
+            "changes": ["wording"],
+            "after": chapter.review_fingerprint(),
+        },
+    )
+
+    with caplog.at_level("WARNING"):
+        assert chapter_states(story) == ["review", "review"]
+
+    (warning,) = [r.getMessage() for r in caplog.records if str(path) in r.getMessage()]
+    assert "does not declare" in warning
+    assert "leave changes out or write an empty list" in warning
+    assert "declared types" not in warning
+
+
+@pytest.mark.parametrize("answer", ["no", "raise"])
+def test_a_producer_with_no_types_refuses_a_change_with_no_type(
+    project, monkeypatch, caplog, answer
+):
+    story = reviewed_chapters(project)
+    given = []
+
+    def accepts_change(self, types, before, after):
+        given.append(types)
+        if answer == "raise":
+            raise ValueError(f"no rule for {set(types)}")
+        return False
+
+    monkeypatch.setattr(type(story[CHAPTERS[0]]), "accepts_change", accepts_change)
+
+    with caplog.at_level("ERROR"):
+        declare_by(story, "check-style", CHAPTERS[0], "reworded")
+        assert chapter_states(story) == ["review", "review"]
+
+    assert given == [frozenset()]
+    raised = any("accepts_change raised" in r.getMessage() for r in caplog.records)
+    assert raised is (answer == "raise")
+
+
+def test_a_change_with_no_type_asks_a_reviewer_that_declares_content_types(project):
+    story = typed_story(project)
+    key = story.key(SECTIONS[0])
+    texts = story["review-texts"]
+    fingerprints = texts.get_fingerprints()
+    write_section(story, SECTIONS[0], "restructured")
+
+    texts.write_review({}, fingerprints, {key: []})
+
+    assert typed_states(story, SECTIONS[0], (*TYPED, AUDIT)) == {
+        "review-texts": ("passed", True),
+        "check-section-facts": ("review", False),
+        "edit-sections": ("review", False),
+        AUDIT: ("review", False),
+    }
+
+
+def test_a_file_with_after_alone_declares_a_change_with_no_type(project, caplog):
+    story = typed_story(project)
+    before = story[SECTIONS[0]].review_fingerprint()
+    after = write_section(story, SECTIONS[0], "restructured")
+    path = typed_round(
+        story, "review-texts", SECTIONS[0], {"fingerprint": before, "after": after}
+    )
+
+    with caplog.at_level("WARNING"):
+        states = typed_states(story, SECTIONS[0])
+
+    assert states == {
+        "review-texts": ("passed", True),
+        "check-section-facts": ("review", False),
+        "edit-sections": ("review", False),
+    }
+    assert not [r for r in caplog.records if str(path) in r.getMessage()]
+    # The producer is asked for a change with no type too.
+    (edge,) = story[SECTIONS[0]]._edges()
+    assert (edge.types, edge.accepted, asked(project)) == (frozenset(), True, 1)
+    assert story["review-texts"]._review_count(story[SECTIONS[0]]) == 1
+
+
+def test_a_refused_change_with_no_type_asks_its_author_too(project):
+    story = typed_story(project)
+    (project / "work" / "accepts.txt").write_text("no")
+    key = story.key(SECTIONS[0])
+    texts = story["review-texts"]
+    fingerprints = texts.get_fingerprints()
+    write_section(story, SECTIONS[0], "restructured")
+
+    texts.write_review({}, fingerprints, {key: []})
+
+    assert typed_states(story, SECTIONS[0]) == dict.fromkeys(TYPED, ("review", False))
+    assert [edge.accepted for edge in story[SECTIONS[0]]._edges()] == [False]
+
+
+def test_two_declared_changes_from_one_fingerprint_ask_both_authors(project):
+    story = reviewed_chapters(project)
+    chapter = story[CHAPTERS[0]]
+    before = chapter.review_fingerprint()
+    for reviewer in ("check-facts", "check-style"):
+        story.write(CHAPTERS[0], text=f"reworded by {reviewer}")
+        typed_round(
+            story,
+            reviewer,
+            CHAPTERS[0],
+            {"fingerprint": before, "after": chapter.review_fingerprint()},
+        )
+
+    # The work holds the change of check-style, which read no change of
+    # check-facts.
+    assert [edge.accepted for edge in chapter._edges()] == [False, False]
+    assert chapter_states(story) == ["review", "review"]
+
+
+def test_write_review_refuses_a_type_of_a_producer_that_declares_none(project):
+    story = reviewed_chapters(project)
+    reviewer = story["check-style"]
+
+    with pytest.raises(ReviewCycleError, match="an empty list for a change with no"):
+        reviewer.write_review(
+            {}, reviewer.get_fingerprints(), {story.key(CHAPTERS[0]): ["wording"]}
+        )
+    assert reviewer.review_folder.last_round == 1
+
+
+def test_only_the_reviewer_that_reviews_its_own_changes_is_woken_by_its_edge():
+    own = Edge("a", 1, frozenset({"wording"}), "x", "y", True)
+    untyped = Edge("b", 1, frozenset(), "y", "z", True)
+
+    assert carried_from([own, untyped], "a", None, "x") == {"x", "y"}
+    assert carried_from([own, untyped], "a", None, "x", True) == {"x"}
+    assert carried_from([own, untyped], "b", frozenset({"fact"}), "x") == {
+        "x",
+        "y",
+        "z",
+    }
+    # A change with no type asks a reviewer of types, and a reviewer of none.
+    assert carried_from([untyped], "c", frozenset({"fact"}), "y") == {"y"}
+    assert carried_from([untyped], "c", frozenset(), "y") == {"y"}

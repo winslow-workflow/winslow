@@ -312,6 +312,20 @@ BROKEN = {
             def check(self):
                 return True
     """,
+    "own_changes_not_bool": """
+        from winslow import Producer, Reviewer, Task
+
+        class Draft(Producer, Task):
+            def review_fingerprint(self):
+                return "draft"
+
+            def check(self):
+                return True
+
+        class CheckDraft(Reviewer, Task):
+            dependencies = Draft
+            reviews_own_changes = "yes"
+    """,
     "forgotten_mixin": """
         from winslow import Reviewer, Task
 

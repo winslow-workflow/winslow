@@ -8,13 +8,14 @@ A round is a folder named ``review-<n>`` with one file for each producer::
       actioned: false    # the producer sets true when it leaves the work
                          # as it is: a person then decides
       fingerprint: "9c2e41d0"    # of the producer when the review started
-      changes: [wording]         # optional: the types of the change of the
-                                 # work that the reviewer made in this round
-      after: "b81f30aa"          # optional, with changes: the fingerprint
-                                 # of the producer after the change
+      after: "b81f30aa"          # optional: the fingerprint of the producer
+                                 # after the change of the work that the
+                                 # reviewer made in this round
+      changes: [wording]         # optional, with after: the types of that
+                                 # change
 
 The reviewer writes each round one time. A producer changes only actioned. A
-file with changes and after makes an Edge (see producer_edges).
+file with after makes an Edge (see producer_edges).
 """
 
 import errno
@@ -37,8 +38,9 @@ FILE_FORM = (
     "a review file holds a mapping with a failures list of mappings, a boolean "
     "actioned and a text fingerprint, for example 'failures: []', "
     "'actioned: false', 'fingerprint: \"9c2e41d0\"'. A reviewer that changed "
-    "the work adds a list of the types of its change and the text fingerprint "
-    "after it, for example 'changes: [wording]', 'after: \"b81f30aa\"'"
+    "the work adds the text fingerprint after its change, for example "
+    "'after: \"b81f30aa\"', and a list of the types of the change where it "
+    "has types, for example 'changes: [wording]'"
 )
 
 # Only a folder with this name is a round. The number has no leading zero, so
@@ -95,10 +97,11 @@ class ReviewFile:
 
     @property
     def records_change(self):
-        """True when the file holds after and a list of one or more types in
-        changes. The failures of the file then stand for the work after the
-        change (see current_of)."""
-        return self.after is not None and _is_type_list(self.changes)
+        """True when the file declares a change of the reviewer. The failures
+        of the file then stand for the work after the change (see current_of)."""
+        return self.after is not None and (
+            self.changes is None or _is_type_list(self.changes)
+        )
 
     def repeats(self, before, carried=frozenset()):
         """True when this file repeats the file before it of the same producer.
@@ -338,11 +341,13 @@ def _form_problem(data):
 
 
 def _is_type_list(value):
-    return (
-        isinstance(value, list)
-        and bool(value)
-        and all(isinstance(item, str) and item for item in value)
+    return isinstance(value, list) and all(
+        isinstance(item, str) and item for item in value
     )
+
+
+def _types(file):
+    return frozenset(file.changes or ())
 
 
 def _as_folder(folder):
@@ -357,7 +362,8 @@ def producer_edges(folders, producer_key, accepts, content_types, logger=None):
     True when the producer accepts the change. content_types holds the types
     that the producer declares.
 
-    A file that Winslow cannot read, or whose changes or after is not correct,
+    A file that records a change makes an edge, with no type when it holds no
+    changes. A file that Winslow cannot read, or that holds wrong changes,
     makes no edge, and the logger gives one warning for its path. Two edges of
     two authors from one fingerprint are refused. The fingerprint after each
     of them can hold the change of the other, which is outside its types."""
@@ -383,11 +389,11 @@ def producer_edges(folders, producer_key, accepts, content_types, logger=None):
         Edge(
             author=author,
             round=file.round,
-            types=frozenset(file.changes),
+            types=_types(file),
             before=file.fingerprint,
             after=file.after,
             accepted=len(authors_by_before[file.fingerprint]) == 1
-            and accepts(frozenset(file.changes), file.fingerprint, file.after),
+            and accepts(_types(file), file.fingerprint, file.after),
         )
         for author, file in files
     )
@@ -418,7 +424,7 @@ def _readable(entry, logger):
             logger,
             entry.path,
             str(exc),
-            f"{exc} Winslow reads no typed change from this file until it is fixed.",
+            f"{exc} Winslow reads no change from this file until it is fixed.",
         )
         return None
 
@@ -432,21 +438,31 @@ def _makes_edge(file, declared, logger):
             logger,
             file.path,
             problem,
-            f"{file.path} {problem}, so Winslow reads no typed change from it and "
-            f"every reviewer reviews the change - write changes as a list of the "
-            f"declared types {sorted(declared)}, together with after.",
+            f"{file.path} {problem}, so Winslow reads no change from it and every "
+            f"reviewer reviews the change - write after, the fingerprint of the "
+            f"work after the change, {_changes_direction(declared)}",
         )
         return False
-    return file.changes is not None and file.after != file.fingerprint
+    return file.after is not None and file.after != file.fingerprint
+
+
+def _changes_direction(declared):
+    if not declared:
+        return (
+            "and leave changes out or write an empty list: the producer declares "
+            "no content type."
+        )
+    return (
+        f"and write changes as a list of the declared types {sorted(declared)}. "
+        f"Leave changes out for a change with no type."
+    )
 
 
 def _change_problem(file, declared):
-    has_changes, has_after = file.changes is not None, file.after is not None
-    if has_changes != has_after:
-        present, missing = ("changes", "after") if has_changes else ("after", "changes")
-        return f"has {present} but no {missing}"
-    if not has_changes:
+    if file.changes is None:
         return None
+    if file.after is None:
+        return "has changes but no after"
     if not _is_type_list(file.changes):
         return f"has changes: {file.changes!r}, which is not a list of types"
     undeclared = sorted(set(file.changes) - declared)
@@ -458,19 +474,25 @@ def _change_problem(file, declared):
     return None
 
 
-def review_passed(folder, producer_key, fingerprint, edges, content_types):
+def review_passed(
+    folder, producer_key, fingerprint, edges, content_types, reviews_own_changes=False
+):
     """Return True when the last file in the folder of a reviewer passes the
     work of the producer with this fingerprint, directly or through edges
     (see carried_from). folder is a ReviewFolder or a path, and its name is
     the identity key of the reviewer. edges is the result of producer_edges.
-    content_types is None or the types that the reviewer reviews."""
+    content_types is None or the types that the reviewer reviews.
+    reviews_own_changes is the value of get_reviews_own_changes() of the
+    reviewer."""
     folder = _as_folder(folder)
     file = folder.last_file(producer_key)
     types = None if content_types is None else frozenset(content_types)
     carried = (
         frozenset()
         if file is None
-        else carried_from(edges, folder.path.name, types, file.fingerprint)
+        else carried_from(
+            edges, folder.path.name, types, file.fingerprint, reviews_own_changes
+        )
     )
     state, _ = review_state(file, fingerprint, lambda: False, carried)
     return state is ReviewState.PASSED

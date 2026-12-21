@@ -46,8 +46,8 @@ shows another value is asked for a new review. The final work is then the work t
 
 Every change counts, whoever makes it: the producer that fixes a failure, a reviewer that rewords a sentence itself,
 a person who edits a file. A reviewer that changes the work during its review read the work before its change, so it
-is asked for one more review, like the other reviewers. A reviewer that changes the work and names the type of its
-change carries its review over its own change (see [A change can name its type](#a-change-can-name-its-type)).
+is asked for one more review, like the other reviewers. A reviewer that declares its change carries its review over
+it (see [A reviewer declares its change](#a-reviewer-declares-its-change)).
 
 `fingerprint(*paths)` returns a SHA-256 digest of the content at the paths, in the given order:
 
@@ -60,6 +60,35 @@ change carries its review over its own change (see [A change can name its type](
 The names of the given paths take no part, so a moved project keeps its fingerprints. Pass the paths in a fixed
 order, and pass only paths that hold the work of the producer. Any other text works as a fingerprint too, for
 example a commit id or the version of a row.
+
+## A reviewer declares its change
+
+A reviewer that changes the work during its round declares the change in its file for that producer: it writes
+`after`, the fingerprint of the work after the change (see [The review files](#the-review-files)). A reviewer
+declares a change only for a producer whose work the reviewer itself changed in that round. `write_review` takes the
+declared changes as `changes`: a mapping of each producer key to the list of the
+[types](#a-change-can-name-its-type) of its change, which is empty for a change with no type. It reads the
+fingerprint after each change itself. An agent that writes its files by hand reads the fingerprint again after its
+edits, from the `review_files` read.
+
+Such a file makes an **edge**: a change of the work from the fingerprint that the review read to the fingerprint after
+the change. A reviewer that passed the work carries its review over each edge that does not ask it, and over the next
+edge from there. Its state is then `passed`, with `carried`. An edge with no type asks every reviewer of the
+producer except its author. Failures stand for the work after the change of the reviewer, so the producer fixes
+them, and the fix asks every reviewer.
+
+A reviewer that sets `reviews_own_changes` is asked for a review of its own changes too:
+
+```python
+class CheckStyle(Reviewer, Task):
+    dependencies = WriteChapter
+    reviews_own_changes = True
+```
+
+[The limit](#the-states) ends the rounds of a reviewer that changes the work each time.
+
+The edges of a reviewer live in its folder. When a person removes the folder, a review that carried over one of its
+edges is asked again.
 
 ## A change can name its type
 
@@ -92,35 +121,22 @@ class EditBook(Reviewer, Task):
 | a tuple of types | an untyped change, and a change with one of its types |
 | `()` | an untyped change |
 
-Each type of a reviewer is a type that a producer it reviews declares. `content_types` is `()` by default, so each
-change of the work is untyped.
+An untyped change is a change that no reviewer declares, or a declared change with no type. Each type of a reviewer
+is a type that a producer it reviews declares. `content_types` of a producer is `()` by default, so each change of its
+work is untyped.
 
 `winslow show --reviews` prints the reviewers that each type of change asks, for every producer of a workflow (see
 [The review graph](review-graph.md)).
 
-A reviewer that changes the work during its round names the types of its change in its file for that producer, with
-the fingerprint of the work after the change (see [The review files](#the-review-files)). `write_review` takes the
-types as `changes`, `{producer key: [types]}`, and reads the fingerprint after the change itself. An agent that writes
-its files by hand reads the fingerprint again after its edits, from the `review_files` read.
-
-Such a file makes an **edge**: a change of the work from the fingerprint that the review read to the fingerprint after
-the change. A reviewer that passed the work carries its review over each edge that does not ask it, and over the next
-edge from there:
-
-- an edge that it made itself, whatever its type
-- an edge of types that it does not review
-
-Its state is then `passed`, with `carried`. Any other change asks it for a new review. Failures stand for the work
-after the change of the reviewer, so the producer fixes them, and the fix asks every reviewer.
-
-The edges of a reviewer live in its folder. When a person removes the folder, a review that carried over one of its
-edges is asked again.
+A reviewer that [declares its change](#a-reviewer-declares-its-change) names the types of the change in `changes`,
+beside `after`. A reviewer carries its review over an edge of types that it does not review.
 
 ### The producer accepts a change
 
-A producer accepts each typed change by default. Override `accepts_change(types, before, after)` to check that a change
-holds only what its types allow. The producer keeps what it needs to compare the two versions, for example a snapshot
-of its work for each fingerprint that `review_fingerprint()` returns:
+A producer accepts each declared change by default. Override `accepts_change(types, before, after)` to check that a
+change holds only what its types allow. `types` is an empty set for a change with no type. The producer keeps what
+it needs to compare the two versions, for example a snapshot of its work for each fingerprint that
+`review_fingerprint()` returns:
 
 ```python
 class WriteChapter(Producer, Task):
@@ -137,9 +153,9 @@ class WriteChapter(Producer, Task):
         return same_dates_names_and_figures(snapshot(before), snapshot(after))
 ```
 
-A change that the producer refuses counts as an untyped change, and asks every reviewer. Winslow asks the producer
-once for each change in one process. Two changes of two reviewers from one fingerprint count as untyped changes too:
-the fingerprint after each of them can hold the change of the other.
+A change that the producer refuses asks every reviewer, its author too. Winslow asks the producer once for each change
+in one process. Two changes of two reviewers from one fingerprint are refused as well: the fingerprint after each of
+them can hold the change of the other.
 
 An edge runs from the fingerprint that the review read to the fingerprint after the change, so it holds each change
 that another party made during the review. Implement `accepts_change` over the real content where other parties change
@@ -164,7 +180,7 @@ remove a wrong failure from the file.
 
 The limit is `max_reviews`, `5` by default: the counted rounds of one producer by one reviewer. It stops a loop of
 failures and fixes. A round counts for a producer when its file has failures, or records a change of the reviewer
-(`changes` and `after`). A passed file of a producer that changed counts for nothing, so a producer that changes for
+(`after`). A passed file of a producer that changed counts for nothing, so a producer that changes for
 other reasons gets a new review each time. A file repeats the file before it when both have no failures and it holds
 the fingerprint of the file before it, or a fingerprint that that file carries over to. A round in which every file
 repeats has no reason, and counts for each of its producers. At the limit a person raises `max_reviews` of the
@@ -223,12 +239,12 @@ failures:                  # a list of mappings, empty when this producer passed
   - says: "chapter 2 kills Mara, chapter 3 has her at the wedding"
 actioned: false            # true: the producer leaves its work as it is
 fingerprint: "9c2e41d0…"   # the fingerprint of the producer when the review started
-changes: [wording]         # the types of the change of the work by this reviewer in this round
-after: "b81f30aa…"         # the fingerprint of the producer after that change
+after: "b81f30aa…"         # the fingerprint of the producer after the change of the work by this reviewer
+changes: [wording]         # the types of that change
 ```
 
-`changes` and `after` go together, and only a reviewer that changed the work writes them. Each type in `changes` is
-one that the producer declares. Write `fingerprint` and `after` in quotes.
+Only a reviewer that changed the work writes `after`, and `changes` goes with `after`. Each type in `changes` is one
+that the producer declares. Write `fingerprint` and `after` in quotes.
 
 The reviewer writes a whole round at once, so a reader sees a whole round or none. A round is fixed once it is in
 place, and Winslow reads each round one time in a process. The producer sets `actioned`, and a person removes a wrong
@@ -242,18 +258,19 @@ producers goes into the file of each. The sessions of one workflow identity shar
 | `review_fingerprint()` | `Producer` | the fingerprint of its work, defined by each producer class |
 | `get_review_failures()` | `Producer` | `{reviewer key: failures}` of each reviewer that failed its work as it stands |
 | `content_types` | `Producer` | the types that a change of its work can have, `()` by default |
-| `accepts_change(types, before, after)` | `Producer` | true when a typed change can carry a review over |
+| `accepts_change(types, before, after)` | `Producer` | true when a declared change can carry a review over |
 | `review_states()` | `Producer` | the `Review` of the producer with each of its reviewers |
 | `should_review(task)` | `Reviewer` | true when it reviews this producer dependency, true by default |
 | `content_types` | `Reviewer` | the types of change that it reviews, `None` for all |
 | `get_max_reviews()` | `Reviewer` | the limit, `max_reviews` by default |
+| `get_reviews_own_changes()` | `Reviewer` | true when its own changes ask it again, `reviews_own_changes` by default |
 | `get_fingerprints()` | `Reviewer` | `{producer key: fingerprint}`, read when a review starts |
 | `write_review(failures, fingerprints, changes=None)` | `Reviewer` | writes the next round and returns its folder |
 | `review_states()` | `Reviewer` | the `Review` of each producer that it reviews |
 | `review_folder` | `Reviewer` | its folder, with the rounds |
 
 `write_review` takes `{producer key: failures}`, where a producer that is left out passes, the result of
-`get_fingerprints()`, and the types of the changes of the reviewer as `{producer key: [types]}`. A `Review` holds the
+`get_fingerprints()`, and the declared changes of the reviewer as `{producer key: [types]}`. A `Review` holds the
 `reviewer` and `producer` keys, the `state`, the open `failures` and `carried`.
 
 A project that reads the review folders by path reads the same state with two functions of `winslow.review`:
@@ -261,10 +278,11 @@ A project that reads the review folders by path reads the same state with two fu
 | Function | Returns |
 |---|---|
 | `producer_edges(folders, producer_key, accepts, content_types)` | the edges of the producer in the folders of its reviewers |
-| `review_passed(folder, producer_key, fingerprint, edges, content_types)` | true when the reviewer passed the work |
+| `review_passed(folder, producer_key, fingerprint, edges, content_types, reviews_own_changes=False)` | true when the reviewer passed the work |
 
-`accepts` is a callable `(types, before, after)`, for example `accepts_change` of the producer. The name of each folder
-is the identity key of its reviewer. A project that compares the fingerprints in the files itself sees a carried review
+`accepts` is a callable `(types, before, after)`, for example `accepts_change` of the producer. `reviews_own_changes`
+is the value of `get_reviews_own_changes()` of the reviewer. The name of each folder is the identity key of its
+reviewer. A project that compares the fingerprints in the files itself sees a carried review
 as not passed, so it reads the state with these functions. A producer and a reviewer with a `run`:
 
 ```python
