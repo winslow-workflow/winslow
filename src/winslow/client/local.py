@@ -266,6 +266,9 @@ class LocalSessionClient(SessionClient):
     def batch(self, batch_uuid=None):
         return self._outcome(self._batch(batch_uuid))
 
+    def batch_completed(self, batch_uuid):
+        return self._batch(batch_uuid).completed_at is not None
+
     def _batch(self, batch_uuid):
         runner = self._workflow.runner
         # None arrives from an omitted wire field. It names the latest batch.

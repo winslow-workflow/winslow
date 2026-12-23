@@ -341,6 +341,23 @@ def test_batch_options_and_session_params_mirror_the_workflow(e2e_repo):
     assert set(params.workflow_config) == set(workflow.config_option_names)
 
 
+def test_batch_completed_turns_true_at_the_end_of_the_batch(e2e_repo):
+    workflow, tasks = gated_workflow(e2e_repo)
+    client = LocalSessionClient(workflow.session)
+    gate, batch = start_gated_batch(workflow, tasks)
+    try:
+        assert client.batch_completed(batch.uuid) is False
+        assert client.batch(batch.uuid).completed_at is None
+        gate.set()
+        assert batch.join(20)
+        assert client.batch_completed(batch.uuid) is True
+        assert client.batch(batch.uuid).completed_at is not None
+        with pytest.raises(RequestError, match="not in the history"):
+            client.batch_completed("nope")
+    finally:
+        gate.set()
+
+
 # --- the subscriptions ------------------------------------------------------------
 
 

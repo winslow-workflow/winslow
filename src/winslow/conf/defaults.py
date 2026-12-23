@@ -60,6 +60,11 @@ CREDENTIALS_FILE = None
 # the websocket endpoint accepts.
 SERVE_PUBLIC_URL = None
 SERVE_ORIGINS = ()
+# The cap in seconds on the `wait` of the MCP tool batch. The default is for an
+# agent whose prompt cache lasts 5 minutes: 240 leaves time for the turn around
+# the wait, so the cache stays alive. Set it below the cache life of another
+# agent, or below the time after which its client drops a held request.
+MCP_WAIT_LIMIT = 240
 # The secret that signs the tickets (see winslow.access.tickets).
 AUTH_TICKET_SECRET = None
 # The socket bound in seconds: the websocket door caps every context at now

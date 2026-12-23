@@ -212,7 +212,7 @@ class ServeApp:
         calls this before the connection wait, so the wait ends when the
         clients read the final frame (see HttpServer)."""
         if self.mcp_endpoint is not None:
-            self.mcp_endpoint.close_listen_streams()
+            self.mcp_endpoint.close_streams()
 
     def drain(self, timeout):
         """Stop every running batch and wait for the workers, up to timeout

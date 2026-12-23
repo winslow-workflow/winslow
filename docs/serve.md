@@ -212,9 +212,9 @@ A workflow with `auto_init = True` starts one session in the engine at the same 
 
 ### Stop a server
 
-Ctrl+C stops the server. It ends the MCP listen streams with their final frame, closes the open
-connections, then asks every running batch to stop and waits for the workers. Each wait has a bound
-of five seconds. A batch stops at its next task boundary, so a task that is mid run completes first.
+Ctrl+C stops the server. It ends the MCP listen streams with their final frame, answers the `batch`
+calls that [wait](#the-mcp-endpoint), closes the open connections, then asks every running batch to stop
+and waits for the workers. Each wait has a bound of five seconds. A batch stops at its next task boundary, so a task that is mid run completes first.
 
 ## Connect a terminal
 
@@ -592,6 +592,18 @@ of the machine the sessions run on. `run_tasks` and `check_tasks` take task iden
 `dependency_statuses` takes the key of one task and returns the key, the label and the live status of each
 of its dependencies, so a reviewer reads its producers (see [Reviews](review-cycle.md)). `review_files` serves
 the paths of the review files of a task (see [Reviews](review-cycle.md#read-the-files-from-a-client)).
+
+`batch` takes `wait`, a number of seconds, so an agent learns the end of a batch in one call: the call
+answers when the batch is complete. When the time is over first, the answer is the outcome as it stands,
+with `completed_at` null, and the agent makes the same call again. The setting `MCP_WAIT_LIMIT` caps
+`wait`, at 240 seconds by default, and the description of the tool names the cap. A credential that
+expires sooner ends the wait at its expiry.
+
+A call that waits looks at the batch every half second on the event loop of the server, so its answer
+comes within half a second of the end, and the worker threads stay free for the other calls. The look is the read
+`batch_completed(batch_uuid)` of the [`SessionClient`](reference.md#client-api), which answers `True` once
+the batch is complete. The in-process client and the websocket client both serve it, for a client of
+yours that waits for a batch.
 
 An MCP client on a non-loopback bind sends the token as a bearer:
 

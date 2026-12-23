@@ -84,6 +84,7 @@ The values:
 | `AUTH_POLICY_FILE`, `AUTH_TOKENS_FILE` | `.winslow/policy.toml`, `.winslow/tokens` | the policy and the tokens |
 | `AUTH_TICKET_SECRET`, `SERVE_PUBLIC_URL` | `None` | the ticket secret and the audience of every ticket |
 | `SERVE_ORIGINS` | `()` | the browser origins the websocket endpoint accepts |
+| `MCP_WAIT_LIMIT` | `240` | the cap in seconds on the `wait` of the MCP tool [`batch`](serve.md#the-mcp-endpoint) |
 | `AUTH_MAX_CONNECTION` | `3600` | the seconds a credential holds a socket |
 | `AUTH_OPEN` | `False` | the development switch: every connection passes with every permission |
 | `CREDENTIALS_FILE` | `None`, the XDG config path | on the client: the credential file of the person |

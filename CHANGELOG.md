@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and Winslow follows [Semantic Versioning](https://semver.org/) (pre-1.0: minor
 versions may include breaking changes).
 
+## [Unreleased]
+
+### Added
+
+- The MCP tool `batch` takes `wait`, a number of seconds, `0` by default. The call answers when the batch is
+  complete, or when the time is over, with the outcome as it stands and `completed_at` null. A call without
+  `wait` answers as before. A call that waits looks at the batch every half second on the event loop, so it
+  answers within half a second of the end and the worker threads stay free for the other calls.
+- The setting `MCP_WAIT_LIMIT`, `240` by default, caps `wait`. The description of the tool names the cap. The
+  time that the credential of the caller has left caps the wait too.
+- The read `batch_completed(batch_uuid)` of `SessionClient` answers whether a batch is complete. The
+  in-process client and the websocket client both serve it, as the read `batch_completed` on the wire.
+
+### Changed
+
+- A shutdown of the server answers every `batch` call that waits, before it waits for the connections.
+
 ## [0.12.0] — 2026-12-22
 
 ### Added

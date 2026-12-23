@@ -4,6 +4,8 @@ the refusals travel as tool results, so an agent reads every reason as
 data. Blocking work runs on worker threads. Requires the [mcp] extra."""
 
 import asyncio
+from contextlib import suppress
+from functools import partial
 
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.server.auth.provider import AccessToken, TokenVerifier
@@ -56,11 +58,46 @@ class BearerTokenVerifier(TokenVerifier):
         )
 
 
-def tool(method):
+def tool(method=None, *, description=None):
     """Mark a method as an MCP tool. _register_tools collects the marked
-    methods in declaration order (see McpEndpoint)."""
+    methods in declaration order (see McpEndpoint).
+
+    description is a callable that returns the text for the agent, in place
+    of the docstring. A text that names a setting needs it: the settings
+    module of the project is not loaded when this module is imported."""
+    if method is None:
+        return partial(tool, description=description)
     method._mcp_tool = True
+    method._mcp_description = description
     return method
+
+
+def batch_description():
+    return (
+        'Return the outcomes of one batch: the read for "how did my batch go", '
+        "with the batch_uuid of the ack of run_tasks or check_tasks. Each task "
+        "has its status and its signal_message, which is the text behind a "
+        "BLOCKED, FAILED or ACTION_REQUIRED status. signal_context is the "
+        "structured data of that message, or null. Without batch_uuid, the tool "
+        "reads the latest batch of the session. wait is a number of seconds: the "
+        "call answers when the batch is complete. When the time is over first, "
+        "the answer has completed_at null: call batch with the same batch_uuid "
+        f"and wait again. The server lowers wait to {settings.MCP_WAIT_LIMIT:g} "
+        "seconds."
+    )
+
+
+# The seconds between two looks of a waiting batch call. A batch answers this
+# much late at most, and each waiting call costs one timer per interval. Raise
+# it when many calls wait at one time and the CPU of the looks matters.
+LOOK_INTERVAL = 0.5
+
+
+def is_final(outcome):
+    """True for a batch read that a wait cannot change: a refusal, or the
+    outcome of a complete batch. The test is completed_at and not the name of
+    a status, so a batch that ends in any way answers."""
+    return "error" in outcome or outcome["completed_at"] is not None
 
 
 class McpEndpoint:
@@ -71,6 +108,11 @@ class McpEndpoint:
     def __init__(self, serve_app, base_url):
         self.serve_app = serve_app
         self._base_url = base_url
+        # The shutdown sets this event and never clears it, so it releases
+        # every waiting batch call and a call that arrives later does not
+        # wait (see close_streams). Without it, each waiting call holds its
+        # connection until uvicorn cancels the request with an error log.
+        self.closing = asyncio.Event()
         # The environment is in the identity of the server, so an agent with
         # several deployments tells them apart by name.
         self.server = MCPServer(
@@ -131,6 +173,10 @@ class McpEndpoint:
         if entry is not None:
             entry.handler.close()
 
+    def close_streams(self):
+        self.closing.set()
+        self.close_listen_streams()
+
     def _permissions(self):
         """The PermissionContext of the request (see Authenticator.mcp_context)."""
         return self.serve_app.authenticator.mcp_context(get_access_token())
@@ -159,7 +205,41 @@ class McpEndpoint:
 
     def _register_tools(self):
         for method in _tagged(type(self), "_mcp_tool"):
-            self.server.add_tool(getattr(self, method.__name__))
+            describe = method._mcp_description
+            self.server.add_tool(
+                getattr(self, method.__name__),
+                description=describe and describe(),
+            )
+
+    def _wait_limit(self, wait):
+        """The seconds one batch call can wait. The expiry of a credential is
+        tested when the request arrives and not again, so the time the
+        credential has left bounds the wait here."""
+        bounds = (
+            # A NaN is not above 0, so it counts as no wait. As a bound it
+            # passes every comparison with the deadline, and the call waits
+            # past the limit and past the credential.
+            wait if wait > 0 else 0,
+            settings.MCP_WAIT_LIMIT,
+            self._permissions().remaining(),
+        )
+        return min(bound for bound in bounds if bound is not None)
+
+    def _completed(self, session_id, batch_uuid):
+        """One look of a waiting batch call, on the event loop. A read through
+        ServeApp.read takes a worker thread and builds a whole outcome. That
+        is too much for a look that repeats (see LOOK_INTERVAL).
+
+        The look runs without the permission context of the caller. The
+        first read of the call is guarded, and a refusal there answers
+        before any look.
+
+        A session or a batch that is gone counts as complete: the wait
+        ends, and the last read of the call answers with the reason."""
+        try:
+            return self.serve_app.local.session(session_id).batch_completed(batch_uuid)
+        except (KeyError, RequestError):
+            return True
 
     @tool
     async def list_sessions(self) -> list:
@@ -311,16 +391,31 @@ class McpEndpoint:
             SessionClient.history, limit, before, session_id=session_id
         )
 
-    @tool
-    async def batch(self, session_id: str, batch_uuid: str | None = None) -> dict:
-        """Return the outcomes of one batch: the read for "how did my batch
-        go", with the batch_uuid of the ack of run_tasks or check_tasks. Each
-        task has its status and its
-        signal_message, which is the text behind a BLOCKED, FAILED or
-        ACTION_REQUIRED status. signal_context is the structured data of that
-        message, or null. Without batch_uuid, the tool reads the latest batch
-        of the session."""
-        return await self._read(SessionClient.batch, batch_uuid, session_id=session_id)
+    @tool(description=batch_description)
+    async def batch(
+        self, session_id: str, batch_uuid: str | None = None, wait: float = 0
+    ) -> dict:
+        read = partial(self._read, SessionClient.batch, session_id=session_id)
+        first, limit = await read(batch_uuid), self._wait_limit(wait)
+        if is_final(first) or limit <= 0:
+            return first
+        # The uuid of the first read stays, so a later batch of the session
+        # does not change the batch this call waits for.
+        batch_uuid = first["uuid"]
+        clock = asyncio.get_running_loop().time
+        deadline = clock() + limit
+        # The call reads the state of the batch, because a batch can complete
+        # without its event (see HeadlessRunner). The call sleeps on the event
+        # loop, because a sleep on a worker thread fills the pool that every
+        # read and submit shares (see ServeApp.read).
+        while not self.closing.is_set() and not self._completed(session_id, batch_uuid):
+            left = deadline - clock()
+            if left <= 0:
+                break
+            with suppress(TimeoutError):
+                async with asyncio.timeout(min(LOOK_INTERVAL, left)):
+                    await self.closing.wait()
+        return await read(batch_uuid)
 
     @tool
     async def record_detail(

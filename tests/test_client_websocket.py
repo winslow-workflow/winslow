@@ -55,7 +55,9 @@ from harness import (
     bare_orchestrator,
     build_workflow,
     by_name,
+    gated_workflow,
     scratch_state_store,
+    start_gated_batch,
     wait_for_status,
 )
 
@@ -183,6 +185,30 @@ def test_task_detail_decodes_the_full_capture(served):
     titles = [section[0] for section in info.attributes]
     assert "Class Attributes" in titles
     assert info.docs is not None
+
+
+def test_batch_completed_turns_true_at_the_end_of_the_batch_over_the_wire(e2e_repo):
+    workflow, tasks = gated_workflow(e2e_repo)
+    registry = SessionRegistry()
+    registry.register(workflow.session)
+    process = ServedProcess(registry).start()
+    client = RemoteAppClient(process.url, token=TOKEN).connect()
+    gate, batch = start_gated_batch(workflow, tasks)
+    try:
+        remote = client.session(workflow.session.session_id)
+        local = LocalSessionClient(workflow.session)
+        assert remote.batch_completed(batch.uuid) is False
+        assert local.batch_completed(batch.uuid) is False
+        gate.set()
+        assert batch.join(20)
+        assert remote.batch_completed(batch.uuid) is True
+        assert local.batch_completed(batch.uuid) is True
+        with pytest.raises(RequestError, match="not in the history"):
+            remote.batch_completed("nope")
+    finally:
+        gate.set()
+        client.close()
+        process.stop()
 
 
 def test_history_rows_carry_task_outcome_instances(served):

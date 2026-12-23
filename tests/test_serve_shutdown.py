@@ -12,11 +12,19 @@ from winslow.client.base import SessionClient
 from winslow.constants import Mode
 from winslow.runner.execution import ExecutionStatus
 from winslow.serve.app import ServeApp
+from winslow.serve.mcp import McpEndpoint
 from winslow.serve.server import HttpServer
 from winslow.session import Session, SessionRegistry
 
-from harness import serve_authenticator
-from harness import bare_orchestrator, build_workflow, by_name, scratch_state_store
+from harness import loopback_authenticator, serve_authenticator
+from harness import (
+    bare_orchestrator,
+    build_workflow,
+    by_name,
+    gated_workflow,
+    scratch_state_store,
+    start_gated_batch,
+)
 
 
 def served_session(e2e_repo):
@@ -153,3 +161,57 @@ def test_http_server_shutdown_ends_the_streams_before_the_connection_wait(e2e_re
 
     with pytest.raises(anyio.ClosedResourceError):
         send.send_nowait("event")
+
+
+def test_close_streams_releases_every_waiting_batch_call(e2e_repo, monkeypatch):
+    workflow, tasks = gated_workflow(e2e_repo)
+    registry = SessionRegistry()
+    registry.register(workflow.session)
+    app = ServeApp(
+        registry,
+        loopback_authenticator(),
+        orchestrator=bare_orchestrator(),
+        state_store=scratch_state_store(),
+        endpoints=("ws", "mcp"),
+    )
+    session_id = workflow.session.session_id
+    looks = asyncio.Queue()
+    completed = McpEndpoint._completed
+
+    def recording(self, session_id, batch_uuid):
+        looks.put_nowait(batch_uuid)
+        return completed(self, session_id, batch_uuid)
+
+    monkeypatch.setattr(McpEndpoint, "_completed", recording)
+    gate, batch = start_gated_batch(workflow, tasks)
+
+    async def main():
+        # The look interval stays at its default, so each call sleeps in its
+        # first interval when the shutdown comes.
+        calls = [
+            asyncio.ensure_future(app.mcp_endpoint.batch(session_id, wait=999))
+            for _ in range(3)
+        ]
+        for _ in calls:
+            await asyncio.wait_for(looks.get(), 20)
+        assert not any(call.done() for call in calls)
+        # A slow machine can bring a second look of one call before this
+        # point. The queue is emptied with no await before the shutdown, so
+        # an item after it is a look that the shutdown did not prevent.
+        while not looks.empty():
+            looks.get_nowait()
+        app.close_streams()
+        released = await asyncio.wait_for(asyncio.gather(*calls), 20)
+        # The event stays set: a call that arrives during the shutdown.
+        late = await asyncio.wait_for(app.mcp_endpoint.batch(session_id, wait=999), 20)
+        return released, late
+
+    try:
+        released, late = asyncio.run(main())
+        for outcome in (*released, late):
+            assert outcome["uuid"] == batch.uuid
+            assert outcome["completed_at"] is None
+        assert looks.empty()
+    finally:
+        gate.set()
+        batch.join(20)

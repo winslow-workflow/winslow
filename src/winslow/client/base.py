@@ -405,6 +405,14 @@ class SessionClient(Port):
         doc="Return the BatchOutcome of one batch, with the per-task outcomes. "
         "None reads the latest batch of the session.",
     )
+    batch_completed = Read(
+        requires=Permission.VIEW_TASK,
+        batch_uuid=str,
+        result=bool,
+        doc="Return whether the batch is complete. A caller that waits for the "
+        "end of a batch repeats this read: it reads no record store and builds "
+        "no outcome (see batch).",
+    )
     log_tail = Read(
         requires=Permission.VIEW_TASK,
         batch_uuid=str,
