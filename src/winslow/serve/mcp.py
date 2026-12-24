@@ -364,6 +364,24 @@ class McpEndpoint:
         )
 
     @tool
+    async def runnability(self, session_id: str, task_key: str) -> dict:
+        """What holds back a run of one task. Call it for a FAILED task before
+        run_tasks. dependencies: each unsatisfied dependency with key, label,
+        status and active. For active true, wait and read again. For active
+        false, check or run that dependency first, because a run of the task
+        ends BLOCKED while it stays. constraints: one result per runnability
+        constraint. can_run: the result of the can_run of the task. Each
+        result has name, passed, message, context and error. passed null
+        means not evaluated, or an error where error has text. The tool
+        calls these gates of the task, up to the first gate that does not
+        pass. It calls them where dependencies is empty, no batch works on
+        the task and the task is not skipped. A run can go on where
+        dependencies is empty and each passed is true."""
+        return await self._read(
+            SessionClient.runnability, task_key, session_id=session_id
+        )
+
+    @tool
     async def review_files(self, session_id: str, task_key: str) -> dict:
         """The review files of one task, with absolute paths. For a reviewer:
         its folder, the number of its next round, and the fingerprint of each

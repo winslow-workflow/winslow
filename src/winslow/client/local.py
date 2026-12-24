@@ -22,7 +22,8 @@ from winslow.logger import (
 )
 from winslow.access.permissions import LOCAL
 from winslow.state import belongs_to_env
-from winslow.task.status import TaskStatus
+from winslow.task.context import get_execution_context
+from winslow.task.status import ACTIVE_STATUSES, TaskStatus, unsatisfied
 from winslow.model import (
     CachesPayload,
     CacheUpdatedEvent,
@@ -30,6 +31,8 @@ from winslow.model import (
     Descriptors,
     BatchOutcome,
     DependencyStatus,
+    GateResult,
+    Runnability,
     EnvInfo,
     HostStats,
     ManifestInfo,
@@ -41,6 +44,18 @@ from winslow.model import (
     TaskLogEvent,
 )
 from winslow.session import AppActionHandler
+
+
+def _dependency_rows(dependencies, statuses):
+    return tuple(
+        DependencyStatus(
+            key=dep.identity_key,
+            label=str(dep),
+            status=statuses[dep].name,
+            active=statuses[dep] in ACTIVE_STATUSES,
+        )
+        for dep in dependencies
+    )
 
 
 class CacheUpdateListener:
@@ -216,15 +231,48 @@ class LocalSessionClient(SessionClient):
         )
 
     def dependency_statuses(self, task_key):
+        _, dependencies, statuses = self._dependencies(task_key)
+        return _dependency_rows(
+            [dep for dep in dependencies if statuses[dep] is not TaskStatus.SKIPPED],
+            statuses,
+        )
+
+    def runnability(self, task_key):
+        # A step of a task already holds the execution context of its batch.
+        if get_execution_context() is not None:
+            raise RequestError(
+                "runnability evaluates the gates of a task, and a step of a "
+                "batch runs on this thread - call it outside the task code."
+            )
+        task, dependencies, statuses = self._dependencies(task_key)
+        status = statuses[task]
+        held = unsatisfied(dependencies, statuses)
+        evaluated = not held and status not in ACTIVE_STATUSES | {TaskStatus.SKIPPED}
+        *constraints, can_run = (
+            self._workflow.runner.evaluate_runnability(task)
+            if evaluated
+            else (GateResult(name) for name, _ in task._runnability_gates())
+        )
+        return Runnability(
+            key=task.identity_key,
+            status=status.name,
+            dependencies=_dependency_rows(held, statuses),
+            constraints=tuple(constraints),
+            can_run=can_run,
+        )
+
+    def _dependencies(self, task_key):
+        """Return one task, its dependencies in pipeline order, and the status
+        of each of these tasks. One snapshot of the store gives each status. A
+        batch that writes during the read thus does not mix two moments."""
         self._require_live()
         task = self._resolve_task(task_key)
-        store = self._workflow.store
-        return tuple(
-            DependencyStatus(
-                key=dep.identity_key, label=str(dep), status=store[dep].name
-            )
-            for dep in sorted(task.dependent_tasks, key=lambda dep: dep._index)
-            if store[dep] is not TaskStatus.SKIPPED
+        current = self._workflow.store.current
+        dependencies = sorted(task.dependent_tasks, key=lambda dep: dep._index)
+        return (
+            task,
+            dependencies,
+            {each: current[each.identity_key] for each in (task, *dependencies)},
         )
 
     def review_files(self, task_key):

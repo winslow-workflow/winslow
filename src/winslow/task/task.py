@@ -533,8 +533,27 @@ class Task(_ParameterizationBase):
         self._is_eligible_result = result
         return result
 
+    def _runnability_gates(self):
+        """Return a (name, call) pair for each gate of a run, in the order of
+        the runner: each runnability constraint, then can_run. The runner and
+        the runnability read use this one list (see
+        BaseRunner.evaluate_runnability)."""
+
+        def constrained(constraint):
+            def gate():
+                with _rejection_as_signal(ConstraintType.RUNNABILITY):
+                    return constraint(self)
+
+            return gate
+
+        constraints = self._constraint_instances[ConstraintType.RUNNABILITY]
+        return (
+            *((type(c).__name__, constrained(c)) for c in constraints),
+            ("can_run", self.can_run),
+        )
+
     def _evaluate_can_run(self):
-        return self._check_constraints(ConstraintType.RUNNABILITY) and self.can_run()
+        return all(gate() for _, gate in self._runnability_gates())
 
     def _evaluate_can_check(self):
         return self._check_constraints(ConstraintType.CHECKABILITY) and self.can_check()

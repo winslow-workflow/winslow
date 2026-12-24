@@ -123,6 +123,15 @@ UNSATISFIED_STATUSES = frozenset(TaskStatus).difference(
 )
 
 
+def unsatisfied(tasks, statuses):
+    """Return the tasks whose status leaves a dependency unsatisfied, in the
+    order of tasks. statuses maps each task to its status.
+
+    The runner and the read of the port use this one rule (see
+    SessionClient.runnability)."""
+    return [task for task in tasks if statuses[task] in UNSATISFIED_STATUSES]
+
+
 # Statuses that mean the task is in a bad state and needs attention. STALE
 # counts: the success is no longer trusted until a re-verification.
 PROBLEMATIC_STATUSES = frozenset(

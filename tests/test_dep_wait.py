@@ -6,6 +6,7 @@ directly instead of run_all."""
 import threading
 import time
 
+from winslow.client import LocalSessionClient
 from winslow.task.status import TaskStatus as S
 
 from harness import (
@@ -86,3 +87,45 @@ def test_dep_wait_blocks_on_failure(e2e_repo, mode):
     )
     workflow.store.assert_history_equals(tasks["NeedsFailer"], DEP_BLOCKED_LADDER)
     assert tasks["NeedsFailer"] not in workflow.target
+
+
+def unsatisfied_of(workflow, task):
+    client = LocalSessionClient(workflow.session)
+    return [
+        (row.label, row.status, row.active)
+        for row in client.runnability(task.identity_key).dependencies
+    ]
+
+
+def test_the_runnability_marks_a_dependency_in_a_batch_active(e2e_repo, mode):
+    """The read tells a caller which dependency changes without a new batch."""
+    workflow, tasks = slow_deps_workflow(e2e_repo, mode)
+    producer, consumer = tasks["SlowProducer"], tasks["NeedsProducer"]
+    assert unsatisfied_of(workflow, consumer) == [
+        (str(producer), "READY_TO_PROCESS", False)
+    ]
+
+    gate, batch_a, batch_b = parked_consumer(
+        workflow, tasks, "SlowProducer", "NeedsProducer"
+    )
+    assert unsatisfied_of(workflow, consumer) == [(str(producer), "RUNNING", True)]
+
+    gate.set()
+    batch_a.wait()
+    batch_b.wait()
+    assert unsatisfied_of(workflow, consumer) == []
+    assert workflow.store[consumer] is S.COMPLETED
+
+
+def test_a_run_ends_blocked_where_the_read_names_a_settled_dependency(e2e_repo, mode):
+    """The read and the runner use one rule: a dependency that the read still
+    names after its batch blocks the run of the task."""
+    workflow, tasks = slow_deps_workflow(e2e_repo, mode)
+    failer, consumer = tasks["SlowFailer"], tasks["NeedsFailer"]
+    workflow.target[("gate", failer)] = gate = threading.Event()
+    gate.set()
+
+    workflow.runner.submit_run([consumer]).wait()
+
+    assert unsatisfied_of(workflow, consumer) == [(str(failer), "FAILED", False)]
+    assert workflow.store[consumer] is S.BLOCKED

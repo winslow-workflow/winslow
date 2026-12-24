@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and Winslow follows [Semantic Versioning](https://semver.org/) (pre-1.0: minor
 versions may include breaking changes).
 
+## [Unreleased]
+
+### Added
+
+- The read `runnability(task_key)` of `SessionClient`, and the MCP tool of the same name, return what holds
+  back a run of one task: the unsatisfied dependencies, the result of each runnability constraint, and the
+  result of `can_run`, each with the message and the context of a rejection or a block. A client that drives
+  a session calls it for a `FAILED` task before it submits a run. The read calls the gates outside a batch
+  and writes no status. The in-process client and the websocket client both serve it.
+- `DependencyStatus` has `active`, true while a batch works on the dependency. `dependency_statuses` fills it
+  too.
+
 ## [0.13.0] — 2026-12-23
 
 ### Added

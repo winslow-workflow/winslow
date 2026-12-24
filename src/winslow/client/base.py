@@ -29,6 +29,7 @@ from winslow.model import (
     Descriptors,
     BatchOutcome,
     DependencyStatus,
+    Runnability,
     ReviewFiles,
     HostStats,
     ManifestInfo,
@@ -371,6 +372,22 @@ class SessionClient(Port):
         doc="Return a DependencyStatus per dependency of one task, in pipeline "
         "order: its key, its label and its live status. A skipped dependency "
         "is left out.",
+    )
+    runnability = Read(
+        requires=Permission.VIEW_TASK,
+        task_key=str,
+        result=Runnability,
+        doc="Return the Runnability of one task: what holds back a run of it. "
+        "dependencies holds each unsatisfied dependency. A dependency with "
+        "active set changes when its batch ends, so the caller reads again. A "
+        "run batch checks each other dependency before it decides, so the "
+        "caller checks or runs that dependency. constraints and can_run hold "
+        "the result of each runnability constraint and of Task.can_run. This "
+        "read calls those gates in the order of the runner, with the batch "
+        "options of the session, and stops at the first gate that does not "
+        "pass. It calls no gate while a dependency is unsatisfied, and none "
+        "for a task that a batch works on or that is skipped. A batch that "
+        "starts on the task during the read runs beside the gates.",
     )
     review_files = Read(
         requires=Permission.VIEW_TASK,

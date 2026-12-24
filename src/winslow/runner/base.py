@@ -22,6 +22,7 @@ from winslow.task.status import (
     PASSING_STATUSES,
     CHECKABLE_STATUSES,
     UNSATISFIED_STATUSES,
+    unsatisfied,
 )
 from winslow.task.context import (
     TaskExecutionContext,
@@ -32,9 +33,11 @@ from winslow.task.context import (
 
 from winslow.events import Origin
 from winslow.util import execute_in_threads
-from winslow.cache import reset_phase_cache
+from winslow.cache import batch_cache, reset_phase_cache
+from winslow.model import GateResult
+from winslow.util import new_uuid
 from winslow.exceptions import rejection_direction
-from winslow.telemetry import emit_task_error
+from winslow.telemetry import emit_task_error, emit_unscoped_error
 
 from .execution import (
     ExecutionAction,
@@ -61,6 +64,39 @@ def _reason(signal):
     arguments of set_status. A signal class with its own constructor can lack
     the context attribute."""
     return {"message": str(signal), "context": getattr(signal, "context", None)}
+
+
+def _gate_results(gates, on_error):
+    """Yield a GateResult for each (name, call) gate. The evaluation stops at
+    the first gate that does not pass, as the runner stops. Each gate after
+    that one yields a result that is not evaluated."""
+    held = False
+    for name, gate in gates:
+        result = GateResult(name) if held else _gate_result(name, gate, on_error)
+        held = held or result.passed is not True
+        yield result
+
+
+def _gate_result(name, gate, on_error):
+    try:
+        return GateResult(name, passed=bool(gate()))
+    except TaskBlock as e:
+        return GateResult(name, passed=False, **_reason(e))
+    except TaskSignal as e:
+        # The text is the text of the runner for this defect (see task_scope).
+        on_error(e)
+        illegal = f"{type(e).__name__} is not a legal signal during runnability"
+        direction = (
+            f" - {rejection_direction('a constraint list')}"
+            if isinstance(e, ConstraintRejection)
+            else ""
+        )
+        return GateResult(name, error=f"{illegal}{direction}")
+    # A sys.exit() in a gate is a BaseException. It must not stop the thread
+    # that serves the read.
+    except (SystemExit, Exception) as e:
+        on_error(e)
+        return GateResult(name, error=f"{type(e).__name__}: {e}")
 
 
 class BaseRunner(_Base):
@@ -103,6 +139,36 @@ class BaseRunner(_Base):
             force_run=o.force_run,
             force_success=o.force_success,
             disable_concurrency=o.disable_concurrency,
+        )
+
+    def evaluate_runnability(self, task):
+        """Return a GateResult for each gate of a run of the task. No status
+        is written.
+
+        The gates get an execution context with the session baseline and a uuid
+        of their own. A transient value of a gate thus stays out of the cache
+        of each batch, and the exit of the block drops it."""
+        probe = new_uuid()
+        with (
+            batch_cache(probe),
+            scoped_execution_context(self._new_execution_context(probe)),
+        ):
+            return tuple(
+                _gate_results(
+                    task._runnability_gates(), partial(self._report_gate_error, task)
+                )
+            )
+
+    def _report_gate_error(self, task, error):
+        task.logger.error(
+            f"A runnability gate of {task} raised outside a batch", exc_info=error
+        )
+        emit_unscoped_error(
+            error,
+            workflow_name=self.workflow.instance_name,
+            session_id=self.workflow.session_id,
+            workflow_instance=str(self.workflow),
+            workflow_class=type(self.workflow).__name__,
         )
 
     def _execution_context_for(self, batch_uuid):
@@ -611,9 +677,7 @@ class BaseRunner(_Base):
 
         self.check_dependencies(task, batch_uuid, checked_deps)
 
-        failed_deps = [
-            dep for dep in dependencies if self.store[dep] in UNSATISFIED_STATUSES
-        ]
+        failed_deps = unsatisfied(dependencies, self.store)
 
         if failed_deps:
             names = ", ".join(f"{dep} ({self.store[dep]})" for dep in failed_deps)

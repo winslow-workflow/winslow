@@ -156,7 +156,8 @@ An agent gets the same reads and actions as a terminal, over MCP. On the host:
    "What is waiting on me?" calls `history` and reads the `signal_message` of each `ACTION_REQUIRED`
    outcome in the latest batch of the task: the text the task gave to `require_action`. A `BLOCKED` or
    `FAILED` outcome carries the text of `block` or `fail` the same way. "Run it again" calls `run_tasks`
-   with the key of the task and `{"force_run": true}`.
+   with the key of the task and `{"force_run": true}`. "Can it run now?" calls `runnability` for the
+   dependencies, the runnability constraints and the `can_run` that hold back a run of the task.
    Every action answers an ack, accepted with the batch uuid or refused with the reason, and the
    connected terminals show the batch the agent started. "How did that batch go?" calls `batch` with the
    batch uuid of the ack for the outcomes of that one batch.
@@ -581,7 +582,7 @@ The metadata lists the `scopes` of that backend, so the agent asks the issuer fo
 |---|---|
 | discover | `list_sessions`, `descriptors`, `manifests`, `host_stats` |
 | sessions | `start_session`, `restore_session`, `end_session` |
-| read | `snapshot`, `roster`, `task_detail`, `dependency_statuses`, `history`, `batch`, `record_detail` |
+| read | `snapshot`, `roster`, `task_detail`, `dependency_statuses`, `runnability`, `history`, `batch`, `record_detail` |
 | read the review files | `review_files` |
 | act | `run_tasks`, `check_tasks`, `stop_batch`, `load_cache_entries`, `clear_cache_entries` |
 
@@ -590,7 +591,20 @@ The metadata lists the `scopes` of that backend, so the agent asks the issuer fo
 of the machine the sessions run on. `run_tasks` and `check_tasks` take task identity keys from
 `snapshot` or `roster`, plus the batch flags as `options`, for example `{"force_run": true}`.
 `dependency_statuses` takes the key of one task and returns the key, the label and the live status of each
-of its dependencies, so a reviewer reads its producers (see [Reviews](review-cycle.md)). `review_files` serves
+of its dependencies, so a reviewer reads its producers (see [Reviews](review-cycle.md)).
+`runnability` takes the key of one task and returns what holds back a run of it, in three parts:
+
+- `dependencies`: each unsatisfied dependency, with its status and `active`. A dependency with `active` true
+  changes when its batch ends, so the client reads again. The client checks or runs each other dependency.
+- `constraints`: the result of each runnability constraint of the task, with the message and the context of
+  a rejection.
+- `can_run`: the result of `can_run` of the task, with the message and the context of a block.
+
+The read calls the gates in the order of a run, with the batch options of the session, up to the first gate
+that does not pass. It calls them where `dependencies` is empty, no batch works on the task and the task is
+not skipped. A gate that the read did not call has `passed` null and no `error`.
+
+`review_files` serves
 the paths of the review files of a task (see [Reviews](review-cycle.md#read-the-files-from-a-client)).
 
 `batch` takes `wait`, a number of seconds, so an agent learns the end of a batch in one call: the call

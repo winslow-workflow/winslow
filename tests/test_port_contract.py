@@ -21,9 +21,12 @@ from winslow.model import (
     CacheInfo,
     CacheValueView,
     BatchOutcome,
+    DependencyStatus,
+    GateResult,
     HostStats,
     ManifestInfo,
     RecordDetail,
+    Runnability,
     SessionParams,
     SessionInfo,
     SessionSnapshot,
@@ -169,6 +172,15 @@ class McpSessionPort:
 
     def task_detail(self, key):
         return CODEC.decode(TaskInfo, self._call("task_detail", task_key=key))
+
+    def dependency_statuses(self, key):
+        return tuple(
+            CODEC.decode(DependencyStatus, row)
+            for row in _aslist(self._call("dependency_statuses", task_key=key))
+        )
+
+    def runnability(self, key):
+        return CODEC.decode(Runnability, self._call("runnability", task_key=key))
 
     def record_detail(self, batch_uuid, key):
         return CODEC.decode(
@@ -366,6 +378,51 @@ def test_the_task_surface_serves_detail_and_filter(port):
     assert key in lane.apply_filter("alpha")
     assert lane.batch_options()["dry_run"] is False
     assert lane.session_params() is not None
+
+
+def task_keys(lane):
+    return {info.task_class.split(" ")[0]: info.key for info in lane.roster()}
+
+
+def test_the_runnability_names_the_dependency_until_it_completes(port):
+    row = started(port.create_session("my-run-gates"))
+    lane = port.session(row.session_id)
+    keys = task_keys(lane)
+    producer, consumer = keys["Feeds"], keys["Fed"]
+
+    answer = lane.runnability(consumer)
+    (held,) = answer.dependencies
+    assert (held.key, held.active) == (producer, False)
+    assert held in lane.dependency_statuses(consumer)
+    assert answer.can_run == GateResult("can_run")
+
+    ack = lane.run_tasks(keys=(producer,))
+    assert ack.accepted, ack.reason
+    finished_batch(lane, ack.batch_uuid)
+
+    answer = lane.runnability(consumer)
+    assert answer.dependencies == ()
+    assert answer.can_run == GateResult("can_run", passed=True)
+
+
+def test_the_runnability_serves_each_gate_with_its_reason(port):
+    row = started(port.create_session("my-run-gates"))
+    lane = port.session(row.session_id)
+    keys = task_keys(lane)
+
+    answer = lane.runnability(keys["StopsAtShut"])
+    assert answer.constraints == (
+        GateResult("Open", passed=True),
+        GateResult(
+            "Shut", passed=False, message="the gate is shut", context={"gate": "north"}
+        ),
+        GateResult("Counted"),
+    )
+    assert answer.can_run == GateResult("can_run")
+    assert lane.runnability(keys["Exits"]).can_run == GateResult(
+        "can_run", error="SystemExit: 3"
+    )
+    assert lane.snapshot().tasks[keys["Exits"]] == "READY_TO_PROCESS"
 
 
 def test_the_cache_surface_loads_and_clears(port):

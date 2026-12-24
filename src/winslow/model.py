@@ -353,11 +353,41 @@ class BatchInfo:
 @dataclass(frozen=True)
 class DependencyStatus:
     """The live status of one dependency of a task (see
-    SessionClient.dependency_statuses)."""
+    SessionClient.dependency_statuses). active is True while a batch works on
+    the dependency: its status changes without a new batch."""
 
     key: str
     label: str
     status: str
+    active: bool = False
+
+
+@dataclass(frozen=True)
+class GateResult:
+    """The result of one gate of a run: a runnability constraint, or can_run
+    (see SessionClient.runnability). passed is None for a gate that the read
+    did not evaluate, and for a gate that raised an error. message and context
+    are those of a rejection or a block. error is the text of a raised error."""
+
+    name: str
+    passed: bool | None = None
+    message: str = ""
+    context: dict | None = None
+    error: str = ""
+
+
+@dataclass(frozen=True)
+class Runnability:
+    """What holds back a run of one task (see SessionClient.runnability).
+    dependencies holds the unsatisfied dependencies in pipeline order.
+    constraints holds one result for each runnability constraint, in declared
+    order."""
+
+    key: str
+    status: str
+    dependencies: tuple[DependencyStatus, ...]
+    constraints: tuple[GateResult, ...]
+    can_run: GateResult
 
 
 @dataclass(frozen=True)
