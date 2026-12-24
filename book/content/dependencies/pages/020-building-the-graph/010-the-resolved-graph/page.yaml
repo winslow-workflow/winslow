@@ -1,0 +1,6 @@
+title: "The resolved graph"
+date: 'winslow show --with-deps'
+sources:
+  - "src/winslow/graph.py: Graph.generate_pipeline"
+  - "src/winslow/orchestrator.py: _display_tasks"
+flow: { view: graph, case: delivery }

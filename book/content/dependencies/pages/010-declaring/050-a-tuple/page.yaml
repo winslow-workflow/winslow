@@ -1,0 +1,5 @@
+title: "A tuple"
+date: 'dependencies = (Transform, Reconcile, "checks")'
+sources:
+  - "examples/delivery/workflow.py"
+flow: { view: lookup, case: delivery, task: deploy }

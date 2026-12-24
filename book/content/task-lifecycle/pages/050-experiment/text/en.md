@@ -1,0 +1,1 @@
+The switches above the map play every recorded run. `--force-run`, `--force-success` and `--dry-run` set the run options. The task switch picks the task with only a check or the task with a check and a run. The report.txt switch sets the start state.

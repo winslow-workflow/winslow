@@ -1,0 +1,6 @@
+title: "A task name"
+date: 'dependencies = "ingest-orders"'
+sources:
+  - "examples/delivery/workflow.py"
+  - "src/winslow/task/registry.py: TaskRegistry.filter_by_string"
+flow: { view: lookup, case: delivery, task: reconcile }

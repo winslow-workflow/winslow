@@ -1,0 +1,7 @@
+title: "One task in a batch"
+date: 'winslow run --filter transform'
+sources:
+  - "src/winslow/runner/headless.py: HeadlessRunner._resolve_group_dependencies"
+  - "docs/filters.md"
+  - "web/src/components/session/TasksPane.vue"
+flow: { view: run, run: filter }

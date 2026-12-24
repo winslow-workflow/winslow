@@ -1,0 +1,8 @@
+title: "A task with only a check"
+date: "winslow run"
+sources:
+  - "src/winslow/task/task.py: Task.check"
+  - "src/winslow/task/task.py: Task.is_noop"
+  - "src/winslow/runner/headless.py"
+  - "book/trace/workflows/lifecycle/workflow.py"
+flow: { task: CheckReport, world: done }

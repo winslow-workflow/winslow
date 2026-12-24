@@ -1,0 +1,6 @@
+title: "An eligible task joins the group"
+date: 'winslow show --legacy'
+sources:
+  - "examples/delivery/workflow.py"
+  - "docs/dependencies.md: A group dependency survives a skipped task"
+flow: { view: graph, case: delivery-legacy, focus: [validate] }

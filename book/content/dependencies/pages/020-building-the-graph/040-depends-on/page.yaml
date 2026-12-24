@@ -1,0 +1,6 @@
+title: "depends_on picks the pairs"
+date: 'Task.depends_on'
+sources:
+  - "examples/delivery/workflow.py"
+  - "docs/dependencies.md: Control a single dependency"
+flow: { view: graph, case: delivery, focus: [deploy] }

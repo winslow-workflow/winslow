@@ -1,0 +1,6 @@
+title: "A task class"
+date: 'dependencies = Validate'
+sources:
+  - "examples/delivery/workflow.py"
+  - "src/winslow/graph.py: Graph._assign_task_dependencies"
+flow: { view: lookup, case: delivery, task: transform }

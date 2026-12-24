@@ -1,0 +1,7 @@
+title: "The check fails"
+date: "winslow run"
+sources:
+  - "src/winslow/runner/base.py: BaseRunner._check_task_success"
+  - "README.md: Start as a status board and automate later"
+  - "book/trace/workflows/lifecycle/workflow.py"
+flow: { task: CheckReport, world: empty }

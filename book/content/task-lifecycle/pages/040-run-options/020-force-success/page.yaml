@@ -1,0 +1,7 @@
+title: "Force success"
+date: "winslow run --force-success"
+sources:
+  - "src/winslow/runner/base.py: BaseRunner.process_task"
+  - "tests/test_batch_options.py"
+  - "src/winslow/orchestrator.py: force_success"
+flow: { flags: [force_success], world: empty }

@@ -1,0 +1,590 @@
+{
+  "winslow": "0.11.0",
+  "icons": {
+    "INITIALIZED": "\u26aa",
+    "CHECKING_ELIGIBILITY": "\ud83d\udfe0",
+    "SKIPPED": "\ud83d\udd35",
+    "READY_TO_PROCESS": "\ud83d\udfe1",
+    "READY_TO_RUN": "\ud83d\udfe1",
+    "CHECKING_RUNNABILITY": "\ud83d\udfe0",
+    "RUNNING": "\ud83d\udfe0",
+    "RUN_FINISHED": "\ud83d\udfe0",
+    "FAILED": "\ud83d\udd34",
+    "ERROR": "\u2757",
+    "BLOCKED": "\ud83d\udeab",
+    "CHECKING_DEPENDENCIES": "\ud83d\udfe0",
+    "CHECKING_COMPLETION": "\ud83d\udfe0",
+    "ACTION_REQUIRED": "\u270b",
+    "COMPLETED": "\ud83d\udfe2",
+    "COMPLETED_WITH_ERROR": "\ud83d\udfe3",
+    "COMPLETED_PREVIOUSLY": "\ud83d\udfe2",
+    "FORCE_SUCCESS": "\ud83d\udfe2",
+    "STALE": "\ud83d\udd34",
+    "ABORTED": "\u26d4",
+    "WAITING_FOR_RELEASE": "\u23f3"
+  },
+  "runs": [
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_COMPLETION",
+        "FAILED",
+        "CHECKING_DEPENDENCIES",
+        "CHECKING_RUNNABILITY",
+        "READY_TO_RUN",
+        "RUNNING",
+        "RUN_FINISHED",
+        "CHECKING_COMPLETION",
+        "COMPLETED"
+      ],
+      "report": true
+    },
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_COMPLETION",
+        "COMPLETED_PREVIOUSLY"
+      ],
+      "report": true
+    },
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [
+        "force_run"
+      ],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_DEPENDENCIES",
+        "CHECKING_RUNNABILITY",
+        "READY_TO_RUN",
+        "RUNNING",
+        "RUN_FINISHED",
+        "CHECKING_COMPLETION",
+        "COMPLETED"
+      ],
+      "report": true
+    },
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [
+        "force_run"
+      ],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_DEPENDENCIES",
+        "CHECKING_RUNNABILITY",
+        "READY_TO_RUN",
+        "RUNNING",
+        "RUN_FINISHED",
+        "CHECKING_COMPLETION",
+        "COMPLETED"
+      ],
+      "report": true
+    },
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [
+        "force_success"
+      ],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "FORCE_SUCCESS"
+      ],
+      "report": false
+    },
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [
+        "force_success"
+      ],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "FORCE_SUCCESS"
+      ],
+      "report": true
+    },
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [
+        "dry_run"
+      ],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_COMPLETION",
+        "FAILED",
+        "CHECKING_DEPENDENCIES",
+        "CHECKING_RUNNABILITY",
+        "READY_TO_RUN",
+        "RUNNING",
+        "RUN_FINISHED",
+        "CHECKING_COMPLETION",
+        "FAILED"
+      ],
+      "report": false
+    },
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [
+        "dry_run"
+      ],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_COMPLETION",
+        "COMPLETED_PREVIOUSLY"
+      ],
+      "report": true
+    },
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [
+        "force_run",
+        "force_success"
+      ],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_DEPENDENCIES",
+        "CHECKING_RUNNABILITY",
+        "READY_TO_RUN",
+        "RUNNING",
+        "RUN_FINISHED",
+        "FORCE_SUCCESS"
+      ],
+      "report": true
+    },
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [
+        "force_run",
+        "force_success"
+      ],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_DEPENDENCIES",
+        "CHECKING_RUNNABILITY",
+        "READY_TO_RUN",
+        "RUNNING",
+        "RUN_FINISHED",
+        "FORCE_SUCCESS"
+      ],
+      "report": true
+    },
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [
+        "force_run",
+        "dry_run"
+      ],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_DEPENDENCIES",
+        "CHECKING_RUNNABILITY",
+        "READY_TO_RUN",
+        "RUNNING",
+        "RUN_FINISHED",
+        "CHECKING_COMPLETION",
+        "FAILED"
+      ],
+      "report": false
+    },
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [
+        "force_run",
+        "dry_run"
+      ],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_DEPENDENCIES",
+        "CHECKING_RUNNABILITY",
+        "READY_TO_RUN",
+        "RUNNING",
+        "RUN_FINISHED",
+        "CHECKING_COMPLETION",
+        "COMPLETED_PREVIOUSLY"
+      ],
+      "report": true
+    },
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [
+        "force_success",
+        "dry_run"
+      ],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "FORCE_SUCCESS"
+      ],
+      "report": false
+    },
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [
+        "force_success",
+        "dry_run"
+      ],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "FORCE_SUCCESS"
+      ],
+      "report": true
+    },
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [
+        "force_run",
+        "force_success",
+        "dry_run"
+      ],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_DEPENDENCIES",
+        "CHECKING_RUNNABILITY",
+        "READY_TO_RUN",
+        "RUNNING",
+        "RUN_FINISHED",
+        "FORCE_SUCCESS"
+      ],
+      "report": false
+    },
+    {
+      "task": "WriteReport",
+      "noop": false,
+      "flags": [
+        "force_run",
+        "force_success",
+        "dry_run"
+      ],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_DEPENDENCIES",
+        "CHECKING_RUNNABILITY",
+        "READY_TO_RUN",
+        "RUNNING",
+        "RUN_FINISHED",
+        "FORCE_SUCCESS"
+      ],
+      "report": true
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_COMPLETION",
+        "FAILED"
+      ],
+      "report": false
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_COMPLETION",
+        "COMPLETED"
+      ],
+      "report": true
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [
+        "force_run"
+      ],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_COMPLETION",
+        "FAILED"
+      ],
+      "report": false
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [
+        "force_run"
+      ],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_COMPLETION",
+        "COMPLETED"
+      ],
+      "report": true
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [
+        "force_success"
+      ],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "FORCE_SUCCESS"
+      ],
+      "report": false
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [
+        "force_success"
+      ],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "FORCE_SUCCESS"
+      ],
+      "report": true
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [
+        "dry_run"
+      ],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_COMPLETION",
+        "FAILED"
+      ],
+      "report": false
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [
+        "dry_run"
+      ],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_COMPLETION",
+        "COMPLETED"
+      ],
+      "report": true
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [
+        "force_run",
+        "force_success"
+      ],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "FORCE_SUCCESS"
+      ],
+      "report": false
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [
+        "force_run",
+        "force_success"
+      ],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "FORCE_SUCCESS"
+      ],
+      "report": true
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [
+        "force_run",
+        "dry_run"
+      ],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_COMPLETION",
+        "FAILED"
+      ],
+      "report": false
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [
+        "force_run",
+        "dry_run"
+      ],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "CHECKING_COMPLETION",
+        "COMPLETED"
+      ],
+      "report": true
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [
+        "force_success",
+        "dry_run"
+      ],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "FORCE_SUCCESS"
+      ],
+      "report": false
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [
+        "force_success",
+        "dry_run"
+      ],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "FORCE_SUCCESS"
+      ],
+      "report": true
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [
+        "force_run",
+        "force_success",
+        "dry_run"
+      ],
+      "world": "empty",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "FORCE_SUCCESS"
+      ],
+      "report": false
+    },
+    {
+      "task": "CheckReport",
+      "noop": true,
+      "flags": [
+        "force_run",
+        "force_success",
+        "dry_run"
+      ],
+      "world": "done",
+      "statuses": [
+        "INITIALIZED",
+        "CHECKING_ELIGIBILITY",
+        "READY_TO_PROCESS",
+        "FORCE_SUCCESS"
+      ],
+      "report": true
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+title: "Premier and terminal tasks"
+date: 'is_premier, is_terminal'
+sources:
+  - "docs/dependencies.md: Premier and terminal tasks"
+  - "src/winslow/task/task.py: Task.execution_order"
+  - "book/trace/workflows/release/workflow.py"
+flow: { view: order, case: release }

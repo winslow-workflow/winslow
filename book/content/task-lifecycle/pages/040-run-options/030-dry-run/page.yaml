@@ -1,0 +1,7 @@
+title: "Dry run"
+date: "winslow run --dry-run"
+sources:
+  - "src/winslow/runner/base.py: BaseRunner.process_task"
+  - "tests/test_batch_options.py"
+  - "src/winslow/task/task.py: Task.dry_run"
+flow: { flags: [dry_run], world: empty }

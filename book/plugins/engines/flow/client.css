@@ -1,0 +1,189 @@
+/* The flow engine. The lifecycle map uses the status colours of the winslow UIs: green for done, red for failed,
+   yellow for ready and orange for a step in progress. The terminal above the map is dark in both themes. */
+.flow{--green:light-dark(#198754,#75b798);--red:light-dark(#dc3545,#ea868f);--yellow:light-dark(#e0a800,#ffda6a);
+  --orange:light-dark(#fd7e14,#feb272);--grey:light-dark(#adb5bd,#6c757d);
+  --blue:light-dark(#0d6efd,#6ea8fe);--violet:light-dark(#6f42c1,#a98eda);--term:#1f2328;--term-ink:#e9ecef;
+  --mono:ui-monospace,"SF Mono","Cascadia Code","JetBrains Mono",Menlo,Consolas,monospace;
+  position:absolute;inset:0;display:grid;grid-template-rows:auto auto auto minmax(0,1fr);gap:.75rem;padding:1rem 1.1rem 2.2rem;
+  color:var(--ink);font-family:var(--mono);font-variant-ligatures:none;user-select:none;-webkit-user-select:none;isolation:isolate;
+  background:var(--paper)}
+.flow .tone-green{--tone:var(--green)}
+.flow .tone-red{--tone:var(--red)}
+.flow .tone-yellow{--tone:var(--yellow)}
+.flow .tone-orange{--tone:var(--orange)}
+.flow .tone-grey{--tone:var(--grey)}
+.flow .tone-blue{--tone:var(--blue)}
+.flow .tone-violet{--tone:var(--violet)}
+.flow .tone-mute{--tone:var(--ink-2)}
+
+.flow-term{display:grid;gap:.5rem;padding:.7rem .8rem;border-radius:8px;background:var(--term);color:var(--term-ink)}
+.flow-cmd{font-size:.9rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.flow-cmd span{color:var(--tone)}
+.flow-cmd::after{content:"\258D";opacity:.6;margin-inline-start:.15rem;animation:flow-blink 1s steps(1) infinite}
+.flow-tip{margin:0 0 -.2rem;font:600 .8rem/1.3 var(--mono);color:var(--ink-2)}
+.flow-tip[hidden]{display:none}
+.flow-tip::before{content:"\2193";font-weight:800;margin-inline-end:.45rem}
+.flow-switches{display:flex;flex-wrap:wrap;gap:.5rem}
+.flow-switch{font:600 .8rem/1 var(--mono);padding:.48rem .75rem;border:1.5px solid var(--rule);border-radius:999px;background:var(--panel);
+  color:var(--ink);cursor:pointer;transition:background .15s,border-color .15s}
+.flow-switch::before{content:"";display:inline-block;width:.55rem;height:.55rem;border-radius:50%;border:1.5px solid currentColor;
+  margin-inline-end:.45rem;vertical-align:-.05rem}
+.flow-switch[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.flow-switch[aria-pressed=true]::before{background:currentColor}
+.flow-switch:hover{border-color:var(--ink)}
+.flow-switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.flow-replay::before{content:"\21BB";border:0;width:auto;height:auto;margin-inline-end:.35rem;vertical-align:0}
+
+.flow-map{width:100%;height:100%;overflow:visible}
+.flow-ghost{fill:none;stroke:color-mix(in srgb,var(--ink) 10%,transparent);stroke-width:12;stroke-linecap:round;stroke-linejoin:round}
+.flow-line{fill:none;stroke:var(--tone,var(--grey));stroke-width:12;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+.flow-line.is-on{opacity:1}
+.flow-sign{font:600 15px var(--mono);fill:var(--ink-2)}
+
+.flow-station circle{fill:var(--paper);stroke:var(--ink-2);stroke-width:4;transition:fill .2s}
+.flow-station text{font:600 18px var(--mono);fill:var(--ink-2)}
+.flow-station.is-visited circle{fill:var(--tone);stroke:var(--ink)}
+.flow-station.is-visited text{fill:var(--ink);font-weight:700}
+.flow-station.is-here circle{transform-box:fill-box;transform-origin:center;animation:flow-pulse .9s ease-in-out infinite}
+.flow-end > circle{fill:var(--paper);stroke:var(--ink-2);stroke-width:4;transition:fill .2s}
+.flow-pill{transition:opacity .3s}
+.flow-pill-face{fill:var(--panel);stroke:var(--rule);stroke-width:2;transition:stroke .2s}
+.flow-pill text{font:700 19px var(--mono);fill:var(--ink-2);letter-spacing:.02em}
+.flow-end.is-reached > circle{fill:var(--tone);stroke:var(--ink)}
+.flow-end.is-reached .flow-pill-face{stroke:var(--tone);stroke-width:4}
+.flow-end.is-reached .flow-pill text{fill:var(--ink)}
+.flow.is-done .flow-end:not(.is-reached) .flow-pill{opacity:.4}
+.flow .is-pointed circle{stroke:var(--accent);stroke-width:7}
+.flow .is-pointed .flow-pill-face{stroke:var(--accent);stroke-width:4}
+
+.flow-dot{fill:var(--ink);stroke:var(--paper);stroke-width:4;opacity:0}
+.flow-dot.is-on{opacity:1}
+
+/* The status line changes in place. Its chip carries the status with a dot in its colour, as the icons of the winslow
+   UIs do. */
+.flow-state{font:600 .76rem/1.2 var(--mono);color:#adb5bd;min-height:1.2em}
+.flow-status{display:flex;align-items:center;gap:.6rem;font:600 .85rem/1 var(--mono);min-height:2rem}
+.flow-status-label{color:#adb5bd}
+.flow-chip{display:inline-flex;align-items:center;font:700 .85rem/1 var(--mono);padding:.42rem .6rem;border-radius:5px;
+  color:var(--term-ink);background:#343a40;animation:flow-swap .25s ease-out}
+.flow-chip:empty{display:none}
+.flow-chip[class*=tone-]::before{content:"";width:.6rem;height:.6rem;border-radius:50%;background:var(--tone);margin-inline-end:.45rem}
+.flow-chip.is-end{outline:2px solid var(--tone);outline-offset:1px}
+.flow-legend{display:none;flex-wrap:wrap;gap:.4rem}
+.flow-legend .flow-chip{font-size:.75rem;animation:none}
+.flow.is-still .flow-legend{display:flex}
+.flow.is-still .flow-state,.flow.is-still .flow-status{display:none}
+.flow-ghost.is-pointed{stroke:var(--accent);stroke-opacity:.55}
+
+/* A sheet: groups of terms, each with a heading, optional note lines, then one row per term with an arrow and its
+   explanation. */
+.flow-sheet{display:none;align-self:center;gap:2.2rem;margin:0;padding:1rem 1.5rem;max-width:46rem}
+.flow.is-sheet{grid-template-rows:minmax(0,1fr)}
+.flow.is-sheet > :not(.flow-sheet){display:none}
+.flow.is-sheet .flow-sheet{display:grid}
+.flow-sheet h3{margin:0 0 .3rem;font:700 .8rem/1.2 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
+.flow-sheet-note{display:grid;gap:.3rem;margin:0 0 .9rem;font:400 .95rem/1.4 system-ui,sans-serif;color:var(--ink);
+  padding:.45rem .7rem;border-inline-start:3px solid var(--accent);background:var(--panel)}
+.flow-sheet-note p{margin:0}
+.flow-sheet dl{display:grid;grid-template-columns:max-content 1fr;gap:1rem 1.2rem;margin:.6rem 0 0}
+.flow-sheet dt{font:700 1.05rem/1.4 var(--mono);color:var(--ink)}
+.flow-sheet dd{display:flex;margin:0;font:400 1.05rem/1.4 system-ui,sans-serif;color:var(--ink-2)}
+.flow-sheet dd::before{content:"\2192";flex:none;font-family:var(--mono);color:var(--ink-2);margin-inline-end:.7rem}
+@media (max-width:700px){.flow-sheet{padding:.5rem;gap:1.4rem}.flow-sheet dl{grid-template-columns:1fr;gap:.2rem}.flow-sheet dd{margin-bottom:.9rem}}
+
+@keyframes flow-pulse{50%{transform:scale(1.28)}}
+@keyframes flow-swap{from{opacity:.2;transform:translateY(3px)}}
+@keyframes flow-blink{50%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.flow *,.flow *::after{animation:none!important;transition:none!important}}
+@media (max-width:700px){.flow{padding:.7rem .7rem 2rem;gap:.45rem}.flow-tip,.flow-switches{padding-inline-end:2.8rem}.flow-tip{font-size:.7rem}.flow-cmd{font-size:.8rem}
+  .flow-switch{font-size:.72rem;padding:.42rem .6rem}.flow-chip{font-size:.75rem}}
+
+/* The graph scene. The cards and arrows stay in the ink colours. A run page gives each card the colour of its
+   status, and a lookup page shows the tables of the task registry. */
+.flow-graph .flow-term{max-height:11.5em;overflow:hidden;grid-template-rows:auto minmax(0,1fr)}
+.flow-graph .flow-term[hidden]{display:none}
+.flow-graph .flow-cmd span{color:var(--term-ink);font-weight:800}
+.graph-out{margin:0;overflow:auto;font:600 .74rem/1.45 var(--mono);color:#adb5bd;scrollbar-width:thin;min-height:1.4em}
+.graph-out .is-lit{color:var(--term-ink);background:#ffffff1f;font-weight:800}
+.graph-out .is-error{color:#ea868f;font-weight:800}
+.graph-scroll{min-height:0;overflow:auto;scrollbar-width:thin}
+
+.g-card{transition:opacity .25s}
+.g-face{fill:var(--panel);stroke:var(--ink-2);stroke-width:2;transition:fill .25s,stroke .25s}
+.g-name{font:700 17px var(--mono);fill:var(--ink)}
+.g-chip{fill:var(--paper);stroke:var(--ink-2);stroke-width:1.5}
+.g-chip-text{font:700 12px var(--mono);fill:var(--ink-2)}
+.g-decl{font:600 14px var(--mono);fill:var(--ink-2);white-space:pre}
+.g-decl .is-missing{fill:var(--red);text-decoration:line-through}
+.g-card.is-focus .g-face{stroke:var(--accent);stroke-width:3.5;fill:color-mix(in srgb,var(--accent) 10%,var(--panel))}
+.g-card.is-dep .g-face{stroke:var(--ink);stroke-width:2.5}
+.g-card.is-back,.g-card.is-out{opacity:.35}
+.g-card.is-cand .g-face,.g-card.is-skipped .g-face{stroke-dasharray:7 6}
+.g-card.is-skipped .g-name{fill:var(--ink-2)}
+.g-card.is-pointed .g-face{stroke:var(--accent);stroke-width:4}
+.g-stamp rect{fill:var(--panel);stroke:var(--tone);stroke-width:2}
+.g-stamp text{font:700 13px var(--mono);fill:var(--tone);letter-spacing:.03em}
+.g-badge circle{fill:var(--ink)}
+.g-badge text{font:700 14px var(--mono);fill:var(--paper)}
+.g-badge{opacity:0;transition:opacity .25s}
+.g-badge.is-on{opacity:1}
+.g-head{font:700 13px var(--mono);fill:var(--ink-2);letter-spacing:.06em;text-transform:uppercase;opacity:0;transition:opacity .3s,fill .2s}
+.g-head.is-on{opacity:1}
+.g-head.is-now{fill:var(--ink);text-decoration:underline;text-underline-offset:6px}
+
+.g-edge{fill:none;stroke:var(--ink-2);stroke-width:2.5;stroke-linecap:round;stroke-dasharray:var(--len);stroke-dashoffset:var(--len);
+  opacity:.75;transition:stroke-dashoffset .45s ease-out,opacity .25s}
+.g-edge.is-drawn{stroke-dashoffset:0}
+.g-edge.is-lit{stroke:var(--ink);stroke-width:3.5;opacity:1}
+.g-edge.is-back{opacity:.15}
+.g-edge.is-implicit,.g-edge.is-dropped{stroke-dashoffset:0;opacity:0}
+.g-edge.is-implicit{stroke-dasharray:2 7}
+.g-edge.is-dropped{stroke-dasharray:7 8}
+.g-edge.is-implicit.is-drawn,.g-edge.is-dropped.is-drawn{opacity:.75}
+.g-edge.is-cycle{stroke:var(--red);stroke-width:3.5;opacity:1}
+.g-arrow.is-mute{fill:var(--ink-2)}
+.g-arrow.is-ink{fill:var(--ink)}
+.g-arrow.is-red{fill:var(--red)}
+.flow-graph.is-broken .g-edge.is-cycle{animation:graph-alarm .9s ease-in-out infinite}
+@keyframes graph-alarm{50%{stroke-width:6}}
+
+.g-card.has-status .g-face{stroke:var(--tone);stroke-width:3}
+.g-card.has-status.is-settled .g-face{fill:color-mix(in srgb,var(--tone) 14%,var(--panel))}
+.g-card.is-active .g-face{animation:graph-busy .9s ease-in-out infinite}
+@keyframes graph-busy{50%{stroke-width:5.5}}
+.g-status{font:700 13px var(--mono);fill:var(--tone);letter-spacing:.03em;animation:flow-swap .3s ease-out}
+.g-reason{font:500 13.5px var(--mono);fill:var(--ink-2)}
+
+.l-code rect{fill:var(--term)}
+.l-code text{font:600 17px var(--mono);fill:var(--term-ink);white-space:pre}
+.l-code .l-entry{fill:#9ec5fe;transition:fill .2s}
+.l-code .l-entry.is-on{fill:#ffda6a;font-weight:800}
+.l-box{fill:var(--panel);stroke:var(--rule);stroke-width:1.5;transition:stroke .2s}
+.l-title{font:700 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;fill:var(--ink-2)}
+.l-table{transition:opacity .25s}
+.l-table.is-idle{opacity:.3}
+.l-table.is-scan .l-box{stroke:var(--ink-2)}
+.l-table.is-hit .l-box{stroke:var(--accent);stroke-width:2.5}
+.l-miss{font:700 11px var(--mono);letter-spacing:.06em;text-transform:uppercase;fill:var(--ink-2);opacity:0;transition:opacity .2s}
+.l-table.is-missed .l-miss{opacity:1}
+.l-row text{font:600 14px var(--mono);fill:var(--ink)}
+.l-row rect{fill:transparent;transition:fill .2s}
+.l-row.is-match rect{fill:color-mix(in srgb,var(--accent) 20%,transparent)}
+.l-row.is-match text{font-weight:800}
+.l-row.is-pointed rect{fill:color-mix(in srgb,var(--accent) 12%,transparent)}
+.l-member{font:500 12.5px var(--mono);fill:var(--ink-2)}
+.l-halo,.l-link{fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:var(--len);stroke-dashoffset:var(--len);transition:stroke-dashoffset .5s ease-out}
+.l-halo{stroke:var(--paper);stroke-width:9}
+.l-link{stroke:var(--ink);stroke-width:2.5}
+.l-halo.is-drawn,.l-link.is-drawn{stroke-dashoffset:0}
+.l-label{font:700 12px var(--mono);letter-spacing:.08em;text-transform:uppercase;fill:var(--ink-2)}
+.l-result{opacity:0;transition:opacity .3s}
+.l-result.is-on{opacity:1}
+.l-result rect{fill:var(--panel);stroke:var(--ink);stroke-width:2}
+.l-result text{font:700 15px var(--mono);fill:var(--ink)}
+.l-result.is-pointed rect{stroke:var(--accent);stroke-width:4}
+.l-none{font:700 15px var(--mono);fill:var(--red)}
+@media (max-width:700px){.flow-graph .flow-term{max-height:7.5em}.flow-graph .graph-scroll .flow-map{width:720px;height:auto;max-width:none}}
+
+/* kitap shows an Open Book Network line on each story page, and this book is not part of that network. */
+header .network,#network-menu{display:none}

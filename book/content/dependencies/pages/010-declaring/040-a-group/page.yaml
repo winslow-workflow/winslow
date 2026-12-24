@@ -1,0 +1,6 @@
+title: "A group name"
+date: 'dependencies = "ingest"'
+sources:
+  - "examples/delivery/workflow.py"
+  - "docs/dependencies.md: Groups"
+flow: { view: lookup, case: delivery, task: validate }

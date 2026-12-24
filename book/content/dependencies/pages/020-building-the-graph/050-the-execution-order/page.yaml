@@ -1,0 +1,6 @@
+title: "The execution order"
+date: 'generations'
+sources:
+  - "src/winslow/graph.py: Graph._assign_task_priorities"
+  - "src/winslow/runner/headless.py: HeadlessRunner._priority_groups"
+flow: { view: order, case: delivery }

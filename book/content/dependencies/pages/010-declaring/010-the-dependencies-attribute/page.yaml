@@ -1,0 +1,16 @@
+title: "The dependencies attribute"
+date: 'dependencies = ...'
+sources:
+  - "docs/dependencies.md: Declare dependencies"
+  - "src/winslow/graph.py: Graph._assign_task_dependencies"
+flow:
+  sheet:
+    - title: "Forms of a dependency"
+      notes:
+        - { text: "A dependency is a task that must complete before this task runs." }
+      items:
+        - { term: "Validate", text: "A task class. Python resolves it at import." }
+        - { term: "\"ingest-orders\"", text: "A task name: the class name in kebab case." }
+        - { term: "\"IngestOrders\"", text: "A class name, as a string." }
+        - { term: "\"ingest\"", text: "A group name. It matches each task of the group." }
+        - { term: "(Transform, \"checks\")", text: "A tuple. Its entries can mix the forms." }

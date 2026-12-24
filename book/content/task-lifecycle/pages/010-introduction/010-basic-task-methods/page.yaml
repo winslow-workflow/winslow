@@ -1,0 +1,24 @@
+title: "Basic task methods and run options"
+date: "winslow run"
+sources:
+  - "src/winslow/task/task.py: Task"
+  - "README.md: The core idea, run and check"
+  - "src/winslow/orchestrator.py: force_run, force_success, dry_run"
+  - "web/src/components/session/TasksPane.vue: BATCH_OPTION_COLUMNS"
+flow:
+  sheet:
+    - title: "Basic task methods"
+      notes:
+        - { text: "A task must implement at least check()." }
+      items:
+        - { term: "Task.check()", text: "Reports whether the end state of the task holds." }
+        - { term: "Task.run()", text: "Makes the change. A task without it only checks." }
+        - { term: "Task.dry_run()", text: "Takes the place of run() in a dry run. Makes no change by default." }
+    - title: "Run options"
+      notes:
+        - { label: "Headless mode", text: "These flags apply to the whole workflow." }
+        - { label: "Interactive mode", text: "These flags apply to the current batch of tasks that are selected for the run, and are available as checkboxes on the UI." }
+      items:
+        - { term: "--force-run", text: "Skips the first check, so the task runs when its work looks done." }
+        - { term: "--force-success", text: "Marks the task as done with no work." }
+        - { term: "--dry-run", text: "Calls dry_run() in place of run()." }

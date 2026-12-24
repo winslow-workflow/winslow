@@ -1,0 +1,6 @@
+title: "A failed dependency"
+date: 'winslow run --mode headless'
+sources:
+  - "src/winslow/runner/base.py: BaseRunner.process_task"
+  - "src/winslow/runner/headless.py: HeadlessRunner._resolve_group_dependencies"
+flow: { view: run, run: fails }

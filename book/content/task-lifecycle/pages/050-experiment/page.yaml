@@ -1,0 +1,6 @@
+title: "Experiment with the flow"
+date: "winslow run"
+sources:
+  - "book/trace/workflows/lifecycle/workflow.py"
+  - "book/trace/lifecycle.py"
+flow: { world: empty, explore: true }

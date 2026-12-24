@@ -1,0 +1,6 @@
+id: dependencies
+title: { en: How dependencies resolve }
+summary: { en: "A task declares the tasks that it depends on. This story follows the declarations of the delivery example into the task registry, the graph that winslow builds from them, a headless run on that graph, and two graphs that winslow rejects." }
+languages: [en]
+default_language: en
+flow: { scene: graph }

@@ -1,0 +1,13 @@
+title: { en: Winslow stories }
+intro: { en: "These stories show how winslow works." }
+languages: [en]
+default_language: en
+engine: flow
+theme: winslow
+themes:
+  winslow:
+    name: { en: Winslow }
+    light: { paper: "#fbfbfa", paper2: "#f1f3f5", sea: "#e9ecef", ink: "#1f2328", ink2: "#59636e", rule: "#d0d7de", accent: "#198754",
+             panel: "#ffffff", route: "#59636e", border: "#1f2328", on_accent: "#ffffff" }
+    dark:  { paper: "#16181d", paper2: "#1f2328", sea: "#101216", ink: "#e9ecef", ink2: "#9aa4ae", rule: "#343a40", accent: "#75b798",
+             panel: "#1c1f24", route: "#9aa4ae", border: "#e9ecef", on_accent: "#16181d" }

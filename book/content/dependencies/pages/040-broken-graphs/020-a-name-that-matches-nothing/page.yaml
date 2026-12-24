@@ -1,0 +1,6 @@
+title: "A name that matches nothing"
+date: 'winslow show --workflow stale-name'
+sources:
+  - "src/winslow/graph.py: Graph._assign_task_dependencies"
+  - "book/trace/workflows/stale_name/workflow.py"
+flow: { view: lookup, case: stale-name, task: reconcile }

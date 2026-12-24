@@ -1,0 +1,6 @@
+title: "Experiment with a run"
+date: 'winslow run --mode headless'
+sources:
+  - "examples/delivery/workflow.py"
+  - "src/winslow/runner/headless.py"
+flow: { view: run, run: plain, explore: true }

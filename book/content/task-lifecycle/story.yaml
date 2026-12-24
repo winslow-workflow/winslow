@@ -1,0 +1,5 @@
+id: task-lifecycle
+title: { en: How a task runs }
+summary: { en: "A task has many methods, and the main ones are check and run. This story starts with a task that only checks, adds a run, then follows the run options: force run, force success and dry run." }
+languages: [en]
+default_language: en

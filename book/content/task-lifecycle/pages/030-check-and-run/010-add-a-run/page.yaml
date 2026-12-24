@@ -1,0 +1,7 @@
+title: "Add a run"
+date: "winslow run"
+sources:
+  - "README.md: The core idea, run and check"
+  - "src/winslow/runner/base.py: BaseRunner.process_task"
+  - "book/trace/workflows/lifecycle/workflow.py"
+flow: { world: empty }

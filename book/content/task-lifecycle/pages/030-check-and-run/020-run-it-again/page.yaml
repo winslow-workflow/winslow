@@ -1,0 +1,7 @@
+title: "Run it again"
+date: "winslow run"
+sources:
+  - "src/winslow/runner/base.py: BaseRunner.process_task"
+  - "README.md: The core idea, run and check"
+  - "src/winslow/task/status.py"
+flow: { world: done }

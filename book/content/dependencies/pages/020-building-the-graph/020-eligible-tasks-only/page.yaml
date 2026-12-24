@@ -1,0 +1,6 @@
+title: "Eligible tasks only"
+date: 'Task.is_eligible'
+sources:
+  - "examples/delivery/workflow.py"
+  - "src/winslow/graph.py: Graph._assign_task_dependencies"
+flow: { view: graph, case: delivery, focus: [validate] }

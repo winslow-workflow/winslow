@@ -1,0 +1,30 @@
+hint: The map plays the route that the runner took.
+flow_map: The route of a task through the runner
+flow_replay: Replay
+flow_tip: Click the switches to explore other execution flows
+flow_world_done: report.txt is there
+flow_world_empty: no report.txt yet
+flow_file_there: "after: report.txt is there"
+flow_file_missing: "after: no report.txt"
+graph_tip: Click the switches to explore other runs
+graph_map: The dependencies of a workflow
+graph_hint: The pictures show winslow resolving and running dependencies.
+graph_generation: generation
+graph_premier: premier
+graph_terminal: terminal
+graph_table_name: task names
+graph_table_class_name: class names
+graph_table_group: groups
+graph_no_match: no match
+graph_matches: "dependencies of {task}"
+graph_no_dependency: no task matches
+graph_fails: "{task} raises an error"
+flow_task_check: check only
+flow_task_write: check and run
+flow_before_there: "before: report.txt is there"
+flow_before_missing: "before: no report.txt"
+flow_status: "task status:"
+flow_legend_done: done
+flow_legend_failed: failed
+flow_legend_ready: ready
+flow_legend_in_progress: in progress

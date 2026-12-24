@@ -1,0 +1,7 @@
+title: "A cycle"
+date: 'winslow show --workflow cycle'
+sources:
+  - "src/winslow/graph.py: Graph._check_cyclical_dependencies"
+  - "src/winslow/exceptions.py: CyclicalDependencyError"
+  - "book/trace/workflows/cycle/workflow.py"
+flow: { view: graph, case: cycle }

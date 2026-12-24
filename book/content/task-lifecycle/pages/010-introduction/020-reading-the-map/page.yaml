@@ -1,0 +1,7 @@
+title: "Reading the map"
+date: "winslow run"
+sources:
+  - "src/winslow/runner/base.py: BaseRunner.process_task"
+  - "src/winslow/ui/icons.py"
+  - "book/trace/lifecycle.py"
+flow: { still: true }

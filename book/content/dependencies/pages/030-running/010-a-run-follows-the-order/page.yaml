@@ -1,0 +1,7 @@
+title: "A run follows the order"
+date: 'winslow run --mode headless'
+sources:
+  - "src/winslow/runner/headless.py: HeadlessRunner._run_body"
+  - "src/winslow/runner/base.py: BaseRunner.process_task"
+  - "src/winslow/task/status.py: PASSING_STATUSES"
+flow: { view: run, run: plain }

@@ -1,0 +1,15 @@
+{
+  "name": "winslow-book",
+  "private": true,
+  "type": "module",
+  "description": "Stories that show how winslow runs tasks, built with kitap",
+  "scripts": {
+    "trace": "cd .. && uv run python book/trace/lifecycle.py && uv run python book/trace/dependencies.py",
+    "check": "kitap check task-lifecycle && kitap check dependencies",
+    "build": "npm run trace && kitap build --local-assets --strict --no-store",
+    "dev": "kitap dev"
+  },
+  "dependencies": {
+    "@openbooknetwork/kitap": "^0.12.0"
+  }
+}

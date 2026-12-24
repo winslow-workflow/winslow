@@ -1,0 +1,3871 @@
+{
+  "winslow": "0.11.0",
+  "icons": {
+    "INITIALIZED": "\u26aa",
+    "CHECKING_ELIGIBILITY": "\ud83d\udfe0",
+    "SKIPPED": "\ud83d\udd35",
+    "READY_TO_PROCESS": "\ud83d\udfe1",
+    "READY_TO_RUN": "\ud83d\udfe1",
+    "CHECKING_RUNNABILITY": "\ud83d\udfe0",
+    "RUNNING": "\ud83d\udfe0",
+    "RUN_FINISHED": "\ud83d\udfe0",
+    "FAILED": "\ud83d\udd34",
+    "ERROR": "\u2757",
+    "BLOCKED": "\ud83d\udeab",
+    "CHECKING_DEPENDENCIES": "\ud83d\udfe0",
+    "CHECKING_COMPLETION": "\ud83d\udfe0",
+    "ACTION_REQUIRED": "\u270b",
+    "COMPLETED": "\ud83d\udfe2",
+    "COMPLETED_WITH_ERROR": "\ud83d\udfe3",
+    "COMPLETED_PREVIOUSLY": "\ud83d\udfe2",
+    "FORCE_SUCCESS": "\ud83d\udfe2",
+    "STALE": "\ud83d\udd34",
+    "ABORTED": "\u26d4",
+    "WAITING_FOR_RELEASE": "\u23f3"
+  },
+  "cases": [
+    {
+      "id": "delivery",
+      "workflow": "delivery",
+      "options": [],
+      "tables": {
+        "name": [
+          [
+            "deploy",
+            [
+              "deploy"
+            ]
+          ],
+          [
+            "ingest-legacy",
+            [
+              "ingest-legacy"
+            ]
+          ],
+          [
+            "ingest-orders",
+            [
+              "ingest-orders"
+            ]
+          ],
+          [
+            "ingest-payments",
+            [
+              "ingest-payments"
+            ]
+          ],
+          [
+            "reconcile",
+            [
+              "reconcile"
+            ]
+          ],
+          [
+            "security-scan",
+            [
+              "security-scan"
+            ]
+          ],
+          [
+            "style-check",
+            [
+              "style-check"
+            ]
+          ],
+          [
+            "transform",
+            [
+              "transform"
+            ]
+          ],
+          [
+            "validate",
+            [
+              "validate"
+            ]
+          ]
+        ],
+        "class name": [
+          [
+            "Deploy",
+            [
+              "deploy"
+            ]
+          ],
+          [
+            "IngestLegacy",
+            [
+              "ingest-legacy"
+            ]
+          ],
+          [
+            "IngestOrders",
+            [
+              "ingest-orders"
+            ]
+          ],
+          [
+            "IngestPayments",
+            [
+              "ingest-payments"
+            ]
+          ],
+          [
+            "Reconcile",
+            [
+              "reconcile"
+            ]
+          ],
+          [
+            "SecurityScan",
+            [
+              "security-scan"
+            ]
+          ],
+          [
+            "StyleCheck",
+            [
+              "style-check"
+            ]
+          ],
+          [
+            "Transform",
+            [
+              "transform"
+            ]
+          ],
+          [
+            "Validate",
+            [
+              "validate"
+            ]
+          ]
+        ],
+        "group": [
+          [
+            "checks",
+            [
+              "security-scan",
+              "style-check"
+            ]
+          ],
+          [
+            "ingest",
+            [
+              "ingest-legacy",
+              "ingest-orders",
+              "ingest-payments"
+            ]
+          ]
+        ]
+      },
+      "tasks": [
+        {
+          "name": "security-scan",
+          "class": "SecurityScan",
+          "base": "MarkerTask",
+          "groups": [
+            "checks"
+          ],
+          "declared": [],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 0,
+          "step": 0,
+          "index": 1,
+          "deps": [],
+          "dropped": []
+        },
+        {
+          "name": "style-check",
+          "class": "StyleCheck",
+          "base": "MarkerTask",
+          "groups": [
+            "checks"
+          ],
+          "declared": [],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 0,
+          "step": 0,
+          "index": 2,
+          "deps": [],
+          "dropped": []
+        },
+        {
+          "name": "ingest-legacy",
+          "class": "IngestLegacy",
+          "base": "MarkerTask",
+          "groups": [
+            "ingest"
+          ],
+          "declared": [],
+          "premier": false,
+          "terminal": false,
+          "eligible": false,
+          "priority": 0,
+          "step": 0,
+          "index": 3,
+          "deps": [],
+          "dropped": []
+        },
+        {
+          "name": "ingest-orders",
+          "class": "IngestOrders",
+          "base": "MarkerTask",
+          "groups": [
+            "ingest"
+          ],
+          "declared": [],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 0,
+          "step": 0,
+          "index": 4,
+          "deps": [],
+          "dropped": []
+        },
+        {
+          "name": "ingest-payments",
+          "class": "IngestPayments",
+          "base": "MarkerTask",
+          "groups": [
+            "ingest"
+          ],
+          "declared": [],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 0,
+          "step": 0,
+          "index": 5,
+          "deps": [],
+          "dropped": []
+        },
+        {
+          "name": "reconcile",
+          "class": "Reconcile",
+          "base": "MarkerTask",
+          "groups": [],
+          "declared": [
+            {
+              "text": "ingest-orders",
+              "forms": [
+                "name"
+              ],
+              "matches": [
+                "ingest-orders"
+              ]
+            }
+          ],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 1,
+          "step": 1,
+          "index": 6,
+          "deps": [
+            "ingest-orders"
+          ],
+          "dropped": []
+        },
+        {
+          "name": "validate",
+          "class": "Validate",
+          "base": "MarkerTask",
+          "groups": [],
+          "declared": [
+            {
+              "text": "ingest",
+              "forms": [
+                "group"
+              ],
+              "matches": [
+                "ingest-legacy",
+                "ingest-orders",
+                "ingest-payments"
+              ]
+            }
+          ],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 1,
+          "step": 1,
+          "index": 7,
+          "deps": [
+            "ingest-orders",
+            "ingest-payments"
+          ],
+          "dropped": [
+            {
+              "name": "ingest-legacy",
+              "reason": "ineligible"
+            }
+          ]
+        },
+        {
+          "name": "transform",
+          "class": "Transform",
+          "base": "MarkerTask",
+          "groups": [],
+          "declared": [
+            {
+              "text": "Validate",
+              "forms": [
+                "class"
+              ],
+              "matches": [
+                "validate"
+              ]
+            }
+          ],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 2,
+          "step": 2,
+          "index": 8,
+          "deps": [
+            "validate"
+          ],
+          "dropped": []
+        },
+        {
+          "name": "deploy",
+          "class": "Deploy",
+          "base": "MarkerTask",
+          "groups": [],
+          "declared": [
+            {
+              "text": "Transform",
+              "forms": [
+                "class"
+              ],
+              "matches": [
+                "transform"
+              ]
+            },
+            {
+              "text": "Reconcile",
+              "forms": [
+                "class"
+              ],
+              "matches": [
+                "reconcile"
+              ]
+            },
+            {
+              "text": "checks",
+              "forms": [
+                "group"
+              ],
+              "matches": [
+                "security-scan",
+                "style-check"
+              ]
+            }
+          ],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 3,
+          "step": 3,
+          "index": 9,
+          "deps": [
+            "security-scan",
+            "reconcile",
+            "transform"
+          ],
+          "dropped": [
+            {
+              "name": "style-check",
+              "reason": "depends_on"
+            }
+          ]
+        }
+      ],
+      "error": null,
+      "cli": [
+        "1. Delivery (delivery) - examples/delivery",
+        "\t1. security-scan",
+        "\t2. style-check",
+        "\t3. ingest-legacy",
+        "\t4. ingest-orders",
+        "\t5. ingest-payments",
+        "\t6. reconcile",
+        "\t\tDependencies:",
+        "\t\t\t4. ingest-orders",
+        "\t7. validate",
+        "\t\tDependencies:",
+        "\t\t\t4. ingest-orders",
+        "\t\t\t5. ingest-payments",
+        "\t8. transform",
+        "\t\tDependencies:",
+        "\t\t\t7. validate",
+        "\t9. deploy",
+        "\t\tDependencies:",
+        "\t\t\t1. security-scan",
+        "\t\t\t6. reconcile",
+        "\t\t\t8. transform"
+      ]
+    },
+    {
+      "id": "delivery-legacy",
+      "workflow": "delivery",
+      "options": [
+        "--legacy"
+      ],
+      "tables": {
+        "name": [
+          [
+            "deploy",
+            [
+              "deploy"
+            ]
+          ],
+          [
+            "ingest-legacy",
+            [
+              "ingest-legacy"
+            ]
+          ],
+          [
+            "ingest-orders",
+            [
+              "ingest-orders"
+            ]
+          ],
+          [
+            "ingest-payments",
+            [
+              "ingest-payments"
+            ]
+          ],
+          [
+            "reconcile",
+            [
+              "reconcile"
+            ]
+          ],
+          [
+            "security-scan",
+            [
+              "security-scan"
+            ]
+          ],
+          [
+            "style-check",
+            [
+              "style-check"
+            ]
+          ],
+          [
+            "transform",
+            [
+              "transform"
+            ]
+          ],
+          [
+            "validate",
+            [
+              "validate"
+            ]
+          ]
+        ],
+        "class name": [
+          [
+            "Deploy",
+            [
+              "deploy"
+            ]
+          ],
+          [
+            "IngestLegacy",
+            [
+              "ingest-legacy"
+            ]
+          ],
+          [
+            "IngestOrders",
+            [
+              "ingest-orders"
+            ]
+          ],
+          [
+            "IngestPayments",
+            [
+              "ingest-payments"
+            ]
+          ],
+          [
+            "Reconcile",
+            [
+              "reconcile"
+            ]
+          ],
+          [
+            "SecurityScan",
+            [
+              "security-scan"
+            ]
+          ],
+          [
+            "StyleCheck",
+            [
+              "style-check"
+            ]
+          ],
+          [
+            "Transform",
+            [
+              "transform"
+            ]
+          ],
+          [
+            "Validate",
+            [
+              "validate"
+            ]
+          ]
+        ],
+        "group": [
+          [
+            "checks",
+            [
+              "security-scan",
+              "style-check"
+            ]
+          ],
+          [
+            "ingest",
+            [
+              "ingest-legacy",
+              "ingest-orders",
+              "ingest-payments"
+            ]
+          ]
+        ]
+      },
+      "tasks": [
+        {
+          "name": "security-scan",
+          "class": "SecurityScan",
+          "base": "MarkerTask",
+          "groups": [
+            "checks"
+          ],
+          "declared": [],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 0,
+          "step": 0,
+          "index": 1,
+          "deps": [],
+          "dropped": []
+        },
+        {
+          "name": "style-check",
+          "class": "StyleCheck",
+          "base": "MarkerTask",
+          "groups": [
+            "checks"
+          ],
+          "declared": [],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 0,
+          "step": 0,
+          "index": 2,
+          "deps": [],
+          "dropped": []
+        },
+        {
+          "name": "ingest-legacy",
+          "class": "IngestLegacy",
+          "base": "MarkerTask",
+          "groups": [
+            "ingest"
+          ],
+          "declared": [],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 0,
+          "step": 0,
+          "index": 3,
+          "deps": [],
+          "dropped": []
+        },
+        {
+          "name": "ingest-orders",
+          "class": "IngestOrders",
+          "base": "MarkerTask",
+          "groups": [
+            "ingest"
+          ],
+          "declared": [],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 0,
+          "step": 0,
+          "index": 4,
+          "deps": [],
+          "dropped": []
+        },
+        {
+          "name": "ingest-payments",
+          "class": "IngestPayments",
+          "base": "MarkerTask",
+          "groups": [
+            "ingest"
+          ],
+          "declared": [],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 0,
+          "step": 0,
+          "index": 5,
+          "deps": [],
+          "dropped": []
+        },
+        {
+          "name": "reconcile",
+          "class": "Reconcile",
+          "base": "MarkerTask",
+          "groups": [],
+          "declared": [
+            {
+              "text": "ingest-orders",
+              "forms": [
+                "name"
+              ],
+              "matches": [
+                "ingest-orders"
+              ]
+            }
+          ],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 1,
+          "step": 1,
+          "index": 6,
+          "deps": [
+            "ingest-orders"
+          ],
+          "dropped": []
+        },
+        {
+          "name": "validate",
+          "class": "Validate",
+          "base": "MarkerTask",
+          "groups": [],
+          "declared": [
+            {
+              "text": "ingest",
+              "forms": [
+                "group"
+              ],
+              "matches": [
+                "ingest-legacy",
+                "ingest-orders",
+                "ingest-payments"
+              ]
+            }
+          ],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 1,
+          "step": 1,
+          "index": 7,
+          "deps": [
+            "ingest-legacy",
+            "ingest-orders",
+            "ingest-payments"
+          ],
+          "dropped": []
+        },
+        {
+          "name": "transform",
+          "class": "Transform",
+          "base": "MarkerTask",
+          "groups": [],
+          "declared": [
+            {
+              "text": "Validate",
+              "forms": [
+                "class"
+              ],
+              "matches": [
+                "validate"
+              ]
+            }
+          ],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 2,
+          "step": 2,
+          "index": 8,
+          "deps": [
+            "validate"
+          ],
+          "dropped": []
+        },
+        {
+          "name": "deploy",
+          "class": "Deploy",
+          "base": "MarkerTask",
+          "groups": [],
+          "declared": [
+            {
+              "text": "Transform",
+              "forms": [
+                "class"
+              ],
+              "matches": [
+                "transform"
+              ]
+            },
+            {
+              "text": "Reconcile",
+              "forms": [
+                "class"
+              ],
+              "matches": [
+                "reconcile"
+              ]
+            },
+            {
+              "text": "checks",
+              "forms": [
+                "group"
+              ],
+              "matches": [
+                "security-scan",
+                "style-check"
+              ]
+            }
+          ],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 3,
+          "step": 3,
+          "index": 9,
+          "deps": [
+            "security-scan",
+            "reconcile",
+            "transform"
+          ],
+          "dropped": [
+            {
+              "name": "style-check",
+              "reason": "depends_on"
+            }
+          ]
+        }
+      ],
+      "error": null,
+      "cli": [
+        "1. Delivery (delivery) - examples/delivery",
+        "\t1. security-scan",
+        "\t2. style-check",
+        "\t3. ingest-legacy",
+        "\t4. ingest-orders",
+        "\t5. ingest-payments",
+        "\t6. reconcile",
+        "\t\tDependencies:",
+        "\t\t\t4. ingest-orders",
+        "\t7. validate",
+        "\t\tDependencies:",
+        "\t\t\t3. ingest-legacy",
+        "\t\t\t4. ingest-orders",
+        "\t\t\t5. ingest-payments",
+        "\t8. transform",
+        "\t\tDependencies:",
+        "\t\t\t7. validate",
+        "\t9. deploy",
+        "\t\tDependencies:",
+        "\t\t\t1. security-scan",
+        "\t\t\t6. reconcile",
+        "\t\t\t8. transform"
+      ]
+    },
+    {
+      "id": "release",
+      "workflow": "release",
+      "options": [],
+      "tables": {
+        "name": [
+          [
+            "authenticate",
+            [
+              "authenticate"
+            ]
+          ],
+          [
+            "build",
+            [
+              "build"
+            ]
+          ],
+          [
+            "notify-team",
+            [
+              "notify-team"
+            ]
+          ],
+          [
+            "test",
+            [
+              "test"
+            ]
+          ]
+        ],
+        "class name": [
+          [
+            "Authenticate",
+            [
+              "authenticate"
+            ]
+          ],
+          [
+            "Build",
+            [
+              "build"
+            ]
+          ],
+          [
+            "NotifyTeam",
+            [
+              "notify-team"
+            ]
+          ],
+          [
+            "Test",
+            [
+              "test"
+            ]
+          ]
+        ],
+        "group": []
+      },
+      "tasks": [
+        {
+          "name": "authenticate",
+          "class": "Authenticate",
+          "base": "Task",
+          "groups": [],
+          "declared": [],
+          "premier": true,
+          "terminal": false,
+          "eligible": true,
+          "priority": 0,
+          "step": 0,
+          "index": 1,
+          "deps": [],
+          "dropped": []
+        },
+        {
+          "name": "build",
+          "class": "Build",
+          "base": "Task",
+          "groups": [],
+          "declared": [],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 1,
+          "step": 1,
+          "index": 2,
+          "deps": [
+            "authenticate"
+          ],
+          "dropped": []
+        },
+        {
+          "name": "test",
+          "class": "Test",
+          "base": "Task",
+          "groups": [],
+          "declared": [
+            {
+              "text": "Build",
+              "forms": [
+                "class"
+              ],
+              "matches": [
+                "build"
+              ]
+            }
+          ],
+          "premier": false,
+          "terminal": false,
+          "eligible": true,
+          "priority": 2,
+          "step": 2,
+          "index": 3,
+          "deps": [
+            "authenticate",
+            "build"
+          ],
+          "dropped": []
+        },
+        {
+          "name": "notify-team",
+          "class": "NotifyTeam",
+          "base": "Task",
+          "groups": [],
+          "declared": [],
+          "premier": false,
+          "terminal": true,
+          "eligible": true,
+          "priority": 1,
+          "step": 3,
+          "index": 4,
+          "deps": [
+            "authenticate"
+          ],
+          "dropped": []
+        }
+      ],
+      "error": null,
+      "cli": [
+        "1. Release (release) - book/trace/workflows/release",
+        "\t1. authenticate",
+        "\t2. build",
+        "\t\tDependencies:",
+        "\t\t\t1. authenticate",
+        "\t3. test",
+        "\t\tDependencies:",
+        "\t\t\t1. authenticate",
+        "\t\t\t2. build",
+        "\t4. notify-team",
+        "\t\tDependencies:",
+        "\t\t\t1. authenticate"
+      ]
+    },
+    {
+      "id": "cycle",
+      "workflow": "cycle",
+      "options": [],
+      "tables": {
+        "name": [
+          [
+            "build",
+            [
+              "build"
+            ]
+          ],
+          [
+            "publish",
+            [
+              "publish"
+            ]
+          ],
+          [
+            "test",
+            [
+              "test"
+            ]
+          ]
+        ],
+        "class name": [
+          [
+            "Build",
+            [
+              "build"
+            ]
+          ],
+          [
+            "Publish",
+            [
+              "publish"
+            ]
+          ],
+          [
+            "Test",
+            [
+              "test"
+            ]
+          ]
+        ],
+        "group": []
+      },
+      "tasks": [
+        {
+          "name": "build",
+          "class": "Build",
+          "base": "Task",
+          "groups": [],
+          "declared": [
+            {
+              "text": "Publish",
+              "forms": [
+                "class name"
+              ],
+              "matches": [
+                "publish"
+              ]
+            }
+          ],
+          "premier": false,
+          "terminal": false
+        },
+        {
+          "name": "publish",
+          "class": "Publish",
+          "base": "Task",
+          "groups": [],
+          "declared": [
+            {
+              "text": "test",
+              "forms": [
+                "name"
+              ],
+              "matches": [
+                "test"
+              ]
+            }
+          ],
+          "premier": false,
+          "terminal": false
+        },
+        {
+          "name": "test",
+          "class": "Test",
+          "base": "Task",
+          "groups": [],
+          "declared": [
+            {
+              "text": "Build",
+              "forms": [
+                "class"
+              ],
+              "matches": [
+                "build"
+              ]
+            }
+          ],
+          "premier": false,
+          "terminal": false
+        }
+      ],
+      "error": {
+        "type": "CyclicalDependencyError",
+        "message": "Cyclical dependency found: < Build > ==> < Publish > ==> < Test > ==> < Build >",
+        "cycle": [
+          "build",
+          "publish",
+          "test",
+          "build"
+        ]
+      },
+      "cli": [
+        "Error: Cyclical dependency found: < Build > ==> < Publish > ==> < Test > ==> < Build >"
+      ]
+    },
+    {
+      "id": "stale-name",
+      "workflow": "stale-name",
+      "options": [],
+      "tables": {
+        "name": [
+          [
+            "ingest-orders",
+            [
+              "ingest-orders"
+            ]
+          ],
+          [
+            "reconcile",
+            [
+              "reconcile"
+            ]
+          ]
+        ],
+        "class name": [
+          [
+            "IngestOrders",
+            [
+              "ingest-orders"
+            ]
+          ],
+          [
+            "Reconcile",
+            [
+              "reconcile"
+            ]
+          ]
+        ],
+        "group": []
+      },
+      "tasks": [
+        {
+          "name": "ingest-orders",
+          "class": "IngestOrders",
+          "base": "Task",
+          "groups": [],
+          "declared": [],
+          "premier": false,
+          "terminal": false
+        },
+        {
+          "name": "reconcile",
+          "class": "Reconcile",
+          "base": "Task",
+          "groups": [],
+          "declared": [
+            {
+              "text": "ingest-order",
+              "forms": [],
+              "matches": []
+            }
+          ],
+          "premier": false,
+          "terminal": false
+        }
+      ],
+      "error": {
+        "type": "MisconfigurationError",
+        "message": "reconcile: the dependency 'ingest-order' matches no registered task class - fix the name, or register the class.",
+        "cycle": []
+      },
+      "cli": [
+        "Error: reconcile: the dependency 'ingest-order' matches no registered task class - fix the name, or register the class."
+      ]
+    }
+  ],
+  "runs": [
+    {
+      "id": "plain",
+      "case": "delivery",
+      "argv": [],
+      "batch": [
+        "security-scan",
+        "style-check",
+        "ingest-legacy",
+        "ingest-orders",
+        "ingest-payments",
+        "reconcile",
+        "validate",
+        "transform",
+        "deploy"
+      ],
+      "fails": null,
+      "failure": null,
+      "writes": [
+        {
+          "task": "security-scan",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "SKIPPED",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "COMPLETED",
+          "message": ""
+        }
+      ],
+      "start": 18,
+      "final": {
+        "security-scan": "COMPLETED",
+        "style-check": "COMPLETED",
+        "ingest-legacy": "SKIPPED",
+        "ingest-orders": "COMPLETED",
+        "ingest-payments": "COMPLETED",
+        "reconcile": "COMPLETED",
+        "validate": "COMPLETED",
+        "transform": "COMPLETED",
+        "deploy": "COMPLETED"
+      },
+      "log": [
+        {
+          "at": 25,
+          "text": "Running style-check"
+        },
+        {
+          "at": 31,
+          "text": "Running security-scan"
+        },
+        {
+          "at": 36,
+          "text": "Running ingest-orders"
+        },
+        {
+          "at": 42,
+          "text": "Running ingest-payments"
+        },
+        {
+          "at": 61,
+          "text": "Running reconcile"
+        },
+        {
+          "at": 66,
+          "text": "Running validate"
+        },
+        {
+          "at": 78,
+          "text": "Running transform"
+        },
+        {
+          "at": 87,
+          "text": "Running deploy"
+        },
+        {
+          "at": 90,
+          "text": "delivery finished - 8 completed, 0 unsuccessful, 9 total."
+        }
+      ]
+    },
+    {
+      "id": "legacy",
+      "case": "delivery-legacy",
+      "argv": [
+        "--legacy"
+      ],
+      "batch": [
+        "security-scan",
+        "style-check",
+        "ingest-legacy",
+        "ingest-orders",
+        "ingest-payments",
+        "reconcile",
+        "validate",
+        "transform",
+        "deploy"
+      ],
+      "fails": null,
+      "failure": null,
+      "writes": [
+        {
+          "task": "security-scan",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "COMPLETED",
+          "message": ""
+        }
+      ],
+      "start": 18,
+      "final": {
+        "security-scan": "COMPLETED",
+        "style-check": "COMPLETED",
+        "ingest-legacy": "COMPLETED",
+        "ingest-orders": "COMPLETED",
+        "ingest-payments": "COMPLETED",
+        "reconcile": "COMPLETED",
+        "validate": "COMPLETED",
+        "transform": "COMPLETED",
+        "deploy": "COMPLETED"
+      },
+      "log": [
+        {
+          "at": 24,
+          "text": "Running security-scan"
+        },
+        {
+          "at": 31,
+          "text": "Running style-check"
+        },
+        {
+          "at": 37,
+          "text": "Running ingest-legacy"
+        },
+        {
+          "at": 42,
+          "text": "Running ingest-orders"
+        },
+        {
+          "at": 48,
+          "text": "Running ingest-payments"
+        },
+        {
+          "at": 69,
+          "text": "Running reconcile"
+        },
+        {
+          "at": 75,
+          "text": "Running validate"
+        },
+        {
+          "at": 87,
+          "text": "Running transform"
+        },
+        {
+          "at": 96,
+          "text": "Running deploy"
+        },
+        {
+          "at": 99,
+          "text": "delivery finished - 9 completed, 0 unsuccessful, 9 total."
+        }
+      ]
+    },
+    {
+      "id": "fails",
+      "case": "delivery",
+      "argv": [],
+      "batch": [
+        "security-scan",
+        "style-check",
+        "ingest-legacy",
+        "ingest-orders",
+        "ingest-payments",
+        "reconcile",
+        "validate",
+        "transform",
+        "deploy"
+      ],
+      "fails": "ingest-payments",
+      "failure": "the payments API timed out",
+      "writes": [
+        {
+          "task": "security-scan",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "SKIPPED",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "ERROR",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "BLOCKED",
+          "message": "Cannot run validate - 1 dependencies are failing: ingest-payments (FAILED)."
+        },
+        {
+          "task": "validate",
+          "status": "BLOCKED",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "BLOCKED",
+          "message": "Cannot run transform - 1 dependencies are failing: validate (FAILED)."
+        },
+        {
+          "task": "transform",
+          "status": "BLOCKED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "BLOCKED",
+          "message": "Cannot run deploy - 1 dependencies are failing: transform (FAILED)."
+        },
+        {
+          "task": "deploy",
+          "status": "BLOCKED",
+          "message": ""
+        }
+      ],
+      "start": 18,
+      "final": {
+        "security-scan": "COMPLETED",
+        "style-check": "COMPLETED",
+        "ingest-legacy": "SKIPPED",
+        "ingest-orders": "COMPLETED",
+        "ingest-payments": "FAILED",
+        "reconcile": "COMPLETED",
+        "validate": "FAILED",
+        "transform": "FAILED",
+        "deploy": "BLOCKED"
+      },
+      "log": [
+        {
+          "at": 25,
+          "text": "Running style-check"
+        },
+        {
+          "at": 31,
+          "text": "Running security-scan"
+        },
+        {
+          "at": 37,
+          "text": "Running ingest-orders"
+        },
+        {
+          "at": 42,
+          "text": "Running ingest-payments"
+        },
+        {
+          "at": 43,
+          "text": "ingest-payments errored: the payments API timed out (full traceback visible in task logs)"
+        },
+        {
+          "at": 61,
+          "text": "Running reconcile"
+        },
+        {
+          "at": 82,
+          "text": "delivery finished - 4 completed, 4 unsuccessful, 9 total."
+        }
+      ]
+    },
+    {
+      "id": "filter",
+      "case": "delivery",
+      "argv": [
+        "--filter",
+        "transform"
+      ],
+      "batch": [
+        "transform"
+      ],
+      "fails": null,
+      "failure": null,
+      "writes": [
+        {
+          "task": "security-scan",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "SKIPPED",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "BLOCKED",
+          "message": "Cannot run transform - 1 dependencies are failing: validate (FAILED)."
+        },
+        {
+          "task": "transform",
+          "status": "BLOCKED",
+          "message": ""
+        }
+      ],
+      "start": 18,
+      "final": {
+        "security-scan": "READY_TO_PROCESS",
+        "style-check": "READY_TO_PROCESS",
+        "ingest-legacy": "SKIPPED",
+        "ingest-orders": "READY_TO_PROCESS",
+        "ingest-payments": "READY_TO_PROCESS",
+        "reconcile": "READY_TO_PROCESS",
+        "validate": "FAILED",
+        "transform": "BLOCKED",
+        "deploy": "READY_TO_PROCESS"
+      },
+      "log": [
+        {
+          "at": 25,
+          "text": "delivery finished - 0 completed, 2 unsuccessful, 9 total."
+        }
+      ]
+    },
+    {
+      "id": "legacy+fails",
+      "case": "delivery-legacy",
+      "argv": [
+        "--legacy"
+      ],
+      "batch": [
+        "security-scan",
+        "style-check",
+        "ingest-legacy",
+        "ingest-orders",
+        "ingest-payments",
+        "reconcile",
+        "validate",
+        "transform",
+        "deploy"
+      ],
+      "fails": "ingest-payments",
+      "failure": "the payments API timed out",
+      "writes": [
+        {
+          "task": "security-scan",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "ERROR",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_RUNNABILITY",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "READY_TO_RUN",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "RUNNING",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "BLOCKED",
+          "message": "Cannot run validate - 1 dependencies are failing: ingest-payments (FAILED)."
+        },
+        {
+          "task": "validate",
+          "status": "BLOCKED",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "RUN_FINISHED",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "COMPLETED",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "BLOCKED",
+          "message": "Cannot run transform - 1 dependencies are failing: validate (FAILED)."
+        },
+        {
+          "task": "transform",
+          "status": "BLOCKED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "BLOCKED",
+          "message": "Cannot run deploy - 1 dependencies are failing: transform (FAILED)."
+        },
+        {
+          "task": "deploy",
+          "status": "BLOCKED",
+          "message": ""
+        }
+      ],
+      "start": 18,
+      "final": {
+        "security-scan": "COMPLETED",
+        "style-check": "COMPLETED",
+        "ingest-legacy": "COMPLETED",
+        "ingest-orders": "COMPLETED",
+        "ingest-payments": "FAILED",
+        "reconcile": "COMPLETED",
+        "validate": "FAILED",
+        "transform": "FAILED",
+        "deploy": "BLOCKED"
+      },
+      "log": [
+        {
+          "at": 25,
+          "text": "Running style-check"
+        },
+        {
+          "at": 31,
+          "text": "Running security-scan"
+        },
+        {
+          "at": 36,
+          "text": "Running ingest-legacy"
+        },
+        {
+          "at": 43,
+          "text": "Running ingest-payments"
+        },
+        {
+          "at": 44,
+          "text": "ingest-payments errored: the payments API timed out (full traceback visible in task logs)"
+        },
+        {
+          "at": 49,
+          "text": "Running ingest-orders"
+        },
+        {
+          "at": 69,
+          "text": "Running reconcile"
+        },
+        {
+          "at": 91,
+          "text": "delivery finished - 5 completed, 4 unsuccessful, 9 total."
+        }
+      ]
+    },
+    {
+      "id": "legacy+filter",
+      "case": "delivery-legacy",
+      "argv": [
+        "--legacy",
+        "--filter",
+        "transform"
+      ],
+      "batch": [
+        "transform"
+      ],
+      "fails": null,
+      "failure": null,
+      "writes": [
+        {
+          "task": "security-scan",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "BLOCKED",
+          "message": "Cannot run transform - 1 dependencies are failing: validate (FAILED)."
+        },
+        {
+          "task": "transform",
+          "status": "BLOCKED",
+          "message": ""
+        }
+      ],
+      "start": 18,
+      "final": {
+        "security-scan": "READY_TO_PROCESS",
+        "style-check": "READY_TO_PROCESS",
+        "ingest-legacy": "READY_TO_PROCESS",
+        "ingest-orders": "READY_TO_PROCESS",
+        "ingest-payments": "READY_TO_PROCESS",
+        "reconcile": "READY_TO_PROCESS",
+        "validate": "FAILED",
+        "transform": "BLOCKED",
+        "deploy": "READY_TO_PROCESS"
+      },
+      "log": [
+        {
+          "at": 25,
+          "text": "delivery finished - 0 completed, 2 unsuccessful, 9 total."
+        }
+      ]
+    },
+    {
+      "id": "fails+filter",
+      "case": "delivery",
+      "argv": [
+        "--filter",
+        "transform"
+      ],
+      "batch": [
+        "transform"
+      ],
+      "fails": "ingest-payments",
+      "failure": "the payments API timed out",
+      "writes": [
+        {
+          "task": "security-scan",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "SKIPPED",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "BLOCKED",
+          "message": "Cannot run transform - 1 dependencies are failing: validate (FAILED)."
+        },
+        {
+          "task": "transform",
+          "status": "BLOCKED",
+          "message": ""
+        }
+      ],
+      "start": 18,
+      "final": {
+        "security-scan": "READY_TO_PROCESS",
+        "style-check": "READY_TO_PROCESS",
+        "ingest-legacy": "SKIPPED",
+        "ingest-orders": "READY_TO_PROCESS",
+        "ingest-payments": "READY_TO_PROCESS",
+        "reconcile": "READY_TO_PROCESS",
+        "validate": "FAILED",
+        "transform": "BLOCKED",
+        "deploy": "READY_TO_PROCESS"
+      },
+      "log": [
+        {
+          "at": 25,
+          "text": "delivery finished - 0 completed, 2 unsuccessful, 9 total."
+        }
+      ]
+    },
+    {
+      "id": "legacy+fails+filter",
+      "case": "delivery-legacy",
+      "argv": [
+        "--legacy",
+        "--filter",
+        "transform"
+      ],
+      "batch": [
+        "transform"
+      ],
+      "fails": "ingest-payments",
+      "failure": "the payments API timed out",
+      "writes": [
+        {
+          "task": "security-scan",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "security-scan",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "style-check",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-legacy",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-orders",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "ingest-payments",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "reconcile",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "CHECKING_ELIGIBILITY",
+          "message": ""
+        },
+        {
+          "task": "deploy",
+          "status": "READY_TO_PROCESS",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "validate",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_COMPLETION",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "FAILED",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "CHECKING_DEPENDENCIES",
+          "message": ""
+        },
+        {
+          "task": "transform",
+          "status": "BLOCKED",
+          "message": "Cannot run transform - 1 dependencies are failing: validate (FAILED)."
+        },
+        {
+          "task": "transform",
+          "status": "BLOCKED",
+          "message": ""
+        }
+      ],
+      "start": 18,
+      "final": {
+        "security-scan": "READY_TO_PROCESS",
+        "style-check": "READY_TO_PROCESS",
+        "ingest-legacy": "READY_TO_PROCESS",
+        "ingest-orders": "READY_TO_PROCESS",
+        "ingest-payments": "READY_TO_PROCESS",
+        "reconcile": "READY_TO_PROCESS",
+        "validate": "FAILED",
+        "transform": "BLOCKED",
+        "deploy": "READY_TO_PROCESS"
+      },
+      "log": [
+        {
+          "at": 25,
+          "text": "delivery finished - 0 completed, 2 unsuccessful, 9 total."
+        }
+      ]
+    }
+  ]
+}
