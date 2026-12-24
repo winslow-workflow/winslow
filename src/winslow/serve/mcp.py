@@ -372,7 +372,7 @@ class McpEndpoint:
         ends BLOCKED while it stays. constraints: one result per runnability
         constraint. can_run: the result of the can_run of the task. Each
         result has name, passed, message, context and error. passed null
-        means not evaluated, or an error where error has text. The tool
+        means not called, or an error where error has text. The tool
         calls these gates of the task, up to the first gate that does not
         pass. It calls them where dependencies is empty, no batch works on
         the task and the task is not skipped. A run can go on where

@@ -55,6 +55,11 @@ class Raises(TargetTask):
         return self.target["no such key"]
 
 
+class RaisesBare(TargetTask):
+    def can_run(self):
+        raise ValueError
+
+
 class Exits(TargetTask):
     def can_run(self):
         sys.exit(3)

@@ -7,6 +7,7 @@ import os
 import time
 from dataclasses import asdict
 from functools import partial
+from typing import NamedTuple
 
 import psutil
 
@@ -42,7 +43,22 @@ from winslow.model import (
     SessionSnapshot,
     TaskLogEvent,
 )
+from winslow.runner.base import uncalled_gate_results
 from winslow.session import AppActionHandler
+
+
+# The read calls no gate of a task in one of these statuses. A batch works on
+# the task, or no run reaches its gates.
+_NO_GATE_STATUSES = ACTIVE_STATUSES | {TaskStatus.SKIPPED}
+
+
+class _LiveStatuses(NamedTuple):
+    """One task, its dependencies, and the status of each from one snapshot
+    of the store (see LocalSessionClient._live_statuses)."""
+
+    task: object
+    dependencies: tuple
+    statuses: dict
 
 
 def _dependency_rows(dependencies, statuses):
@@ -230,43 +246,47 @@ class LocalSessionClient(SessionClient):
         )
 
     def dependency_statuses(self, task_key):
-        _, dependencies, statuses = self._dependencies(task_key)
+        live = self._live_statuses(task_key)
         return _dependency_rows(
-            [dep for dep in dependencies if statuses[dep] is not TaskStatus.SKIPPED],
-            statuses,
+            [
+                dep
+                for dep in live.dependencies
+                if live.statuses[dep] is not TaskStatus.SKIPPED
+            ],
+            live.statuses,
         )
 
     def runnability(self, task_key):
         # A step of a task already holds the execution context of its batch.
         if get_execution_context() is not None:
             raise RequestError(
-                "runnability evaluates the gates of a task, and a step of a "
+                "runnability calls the gates of a task, and a step of a "
                 "batch runs on this thread - call it outside the task code."
             )
-        task, dependencies, statuses = self._dependencies(task_key)
-        status = statuses[task]
+        task, dependencies, statuses = self._live_statuses(task_key)
         held = unsatisfied(dependencies, statuses)
-        *constraints, can_run = self._workflow.runner.runnability_gates(
-            task,
-            call=not held and status not in ACTIVE_STATUSES | {TaskStatus.SKIPPED},
+        constraints, can_run = (
+            uncalled_gate_results(task)
+            if held or statuses[task] in _NO_GATE_STATUSES
+            else self._workflow.runner.gate_results(task)
         )
         return Runnability(
             key=task.identity_key,
-            status=status.name,
+            status=statuses[task].name,
             dependencies=_dependency_rows(held, statuses),
-            constraints=tuple(constraints),
+            constraints=constraints,
             can_run=can_run,
         )
 
-    def _dependencies(self, task_key):
+    def _live_statuses(self, task_key):
         """Return one task, its dependencies in pipeline order, and the status
         of each of these tasks. One snapshot of the store gives each status. A
         batch that writes during the read thus does not mix two moments."""
         self._require_live()
         task = self._resolve_task(task_key)
         current = self._workflow.store.current
-        dependencies = sorted(task.dependent_tasks, key=lambda dep: dep._index)
-        return (
+        dependencies = tuple(sorted(task.dependent_tasks, key=lambda dep: dep._index))
+        return _LiveStatuses(
             task,
             dependencies,
             {each: current[each.identity_key] for each in (task, *dependencies)},

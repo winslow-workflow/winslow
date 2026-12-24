@@ -156,8 +156,8 @@ An agent gets the same reads and actions as a terminal, over MCP. On the host:
    "What is waiting on me?" calls `history` and reads the `signal_message` of each `ACTION_REQUIRED`
    outcome in the latest batch of the task: the text the task gave to `require_action`. A `BLOCKED` or
    `FAILED` outcome carries the text of `block` or `fail` the same way. "Run it again" calls `run_tasks`
-   with the key of the task and `{"force_run": true}`. "Can it run now?" calls `runnability` for the
-   dependencies, the runnability constraints and the `can_run` that hold back a run of the task.
+   with the key of the task and `{"force_run": true}`. "Can it run now?" calls `runnability`
+   with the key of the task (see [The MCP endpoint](#the-mcp-endpoint)).
    Every action answers an ack, accepted with the batch uuid or refused with the reason, and the
    connected terminals show the batch the agent started. "How did that batch go?" calls `batch` with the
    batch uuid of the ack for the outcomes of that one batch.
@@ -602,7 +602,7 @@ of its dependencies, so a reviewer reads its producers (see [Reviews](review-cyc
 
 The read calls the gates in the order of a run, with the batch options of the session, up to the first gate
 that does not pass. It calls them where `dependencies` is empty, no batch works on the task and the task is
-not skipped. A gate that the read did not call has `passed` null and no `error`.
+not skipped. Each gate after that one has `passed` null.
 
 `review_files` serves
 the paths of the review files of a task (see [Reviews](review-cycle.md#read-the-files-from-a-client)).

@@ -60,7 +60,7 @@ def _rejection_as_signal(ctype):
 
 
 def _constrained(constraint, task):
-    """Call a runnability constraint as its list calls it: a rejection becomes
+    """Call a runnability constraint as its list calls it. A rejection becomes
     the block of the task."""
     with _rejection_as_signal(ConstraintType.RUNNABILITY):
         return constraint(task)
@@ -542,9 +542,9 @@ class Task(_ParameterizationBase):
 
     def _runnability_gates(self):
         """Return a (name, call) pair for each gate of a run, in the order of
-        the runner: each runnability constraint, then can_run. The runner and
-        the runnability read use this one list (see
-        BaseRunner.runnability_gates)."""
+        the runner. The runnability constraints are first and can_run is last.
+        The runner and the runnability read use this one list (see
+        BaseRunner.gate_results)."""
         constraints = self._constraint_instances[ConstraintType.RUNNABILITY]
         return (
             *((type(c).__name__, partial(_constrained, c, self)) for c in constraints),

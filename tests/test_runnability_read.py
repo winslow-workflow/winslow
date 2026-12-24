@@ -6,9 +6,8 @@ import pytest
 
 from winslow.client import LocalSessionClient
 from winslow.cache.transient import _TRANSIENT_CACHE
-from winslow.exceptions import RequestError, TaskBlock, rejection_direction
+from winslow.exceptions import RequestError, rejection_direction
 from winslow.model import GateResult
-from winslow.runner.base import _gate_outcome, _gate_result, _until_held
 from winslow.task.context import scoped_execution_context
 from winslow.task.status import TaskStatus as S
 from winslow.telemetry import (
@@ -97,6 +96,7 @@ def test_the_read_agrees_with_a_run(gates):
     completed = {n for n, t in alone.items() if workflow.store[t] is S.COMPLETED}
     assert completed == open_to_run
     assert completed == {"Passes", "ReadsTheBatch", "Feeds", "Truthy", "Interrupted"}
+    assert tasks["Fed"] not in alone
 
 
 @pytest.mark.parametrize(
@@ -104,6 +104,7 @@ def test_the_read_agrees_with_a_run(gates):
     [
         ("Raises", "KeyError: 'no such key'"),
         ("Exits", "SystemExit: 3"),
+        ("RaisesBare", "ValueError"),
         ("Skips", "TaskSkip is not a legal signal during runnability"),
         (
             "RejectsByHand",
@@ -161,12 +162,12 @@ def test_a_gate_result_is_a_bool(gates):
 def test_an_interrupt_leaves_the_read_and_no_transient_value(gates):
     workflow, tasks, _ = gates
     workflow.target["interrupt"] = True
+    before = dict(_TRANSIENT_CACHE)
 
     with pytest.raises(KeyboardInterrupt):
         read(gates, "Interrupted")
 
-    del workflow.target["interrupt"]
-    assert _TRANSIENT_CACHE == {}
+    assert _TRANSIENT_CACHE == before
 
 
 def test_a_gate_reads_the_flags_and_a_transient_value_of_its_own(gates):
@@ -220,48 +221,3 @@ def test_the_read_refuses_inside_a_step_of_a_batch(gates):
         read(gates, "Passes")
 
     assert "outside the task code" in str(refused.value)
-
-
-# --- the pure steps ----------------------------------------------------------
-
-
-def test_the_outcomes_end_at_the_first_gate_that_does_not_pass():
-    called = []
-
-    def gate(name, result):
-        def call():
-            called.append(name)
-            return result
-
-        return call
-
-    gates = [gate("a", True), gate("b", 0), gate("c", True)]
-
-    assert tuple(_until_held(_gate_outcome(g) for g in gates)) == (True, False)
-    assert called == ["a", "b"]
-
-
-def test_an_outcome_is_a_value_and_never_a_raise():
-    def exits():
-        raise SystemExit(3)
-
-    outcome = _gate_outcome(exits)
-
-    assert isinstance(outcome, SystemExit)
-    assert _gate_result("g", outcome) == GateResult("g", error="SystemExit: 3")
-
-
-@pytest.mark.parametrize(
-    "outcome, result",
-    [
-        (None, GateResult("g")),
-        (True, GateResult("g", passed=True)),
-        (False, GateResult("g", passed=False)),
-        (
-            TaskBlock("no", context={"a": 1}),
-            GateResult("g", passed=False, message="no", context={"a": 1}),
-        ),
-    ],
-)
-def test_each_outcome_has_one_result(outcome, result):
-    assert _gate_result("g", outcome) == result

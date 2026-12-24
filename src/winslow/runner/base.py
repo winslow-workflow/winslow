@@ -67,10 +67,21 @@ def _reason(signal):
     return {"message": str(signal), "context": getattr(signal, "context", None)}
 
 
+def _illegal_signal(signal, phase):
+    """Return the message for a task signal that is not legal in the phase.
+    The message tells the author what to correct."""
+    message = f"{type(signal).__name__} is not a legal signal during {phase}"
+    if isinstance(signal, ConstraintRejection):
+        return f"{message} - {rejection_direction('a constraint list')}"
+    return message
+
+
 def _gate_outcome(gate):
-    """Call one gate and return its outcome as a value: the bool of its
-    result, or the exception that it raised. A sys.exit() in a gate is a
-    BaseException, and it must not stop the thread that serves the read."""
+    """Call one gate and return its outcome as a value. The outcome is the
+    bool of the result, or the exception that the gate raised.
+
+    A sys.exit() in a gate is a BaseException. The thread that serves the read
+    must not stop on it."""
     try:
         return bool(gate())
     except (SystemExit, Exception) as e:
@@ -88,7 +99,7 @@ def _until_held(outcomes):
 
 def _gate_result(name, outcome):
     """Return the GateResult of one outcome of a gate. None is the outcome of
-    a gate that was not called."""
+    a gate that no caller called."""
     match outcome:
         case None:
             return GateResult(name)
@@ -96,24 +107,32 @@ def _gate_result(name, outcome):
             return GateResult(name, passed=outcome)
         case TaskBlock():
             return GateResult(name, passed=False, **_reason(outcome))
-        case ConstraintRejection():
+        case TaskSignal():
+            return GateResult(
+                name, error=_illegal_signal(outcome, ExecutionPhase.RUNNABILITY)
+            )
+        case _:
             return GateResult(
                 name,
-                error=f"{_illegal_signal(outcome)} - "
-                f"{rejection_direction('a constraint list')}",
+                error=": ".join(filter(None, (type(outcome).__name__, str(outcome)))),
             )
-        case TaskSignal():
-            return GateResult(name, error=_illegal_signal(outcome))
-        case _:
-            return GateResult(name, error=f"{type(outcome).__name__}: {outcome}")
 
 
-def _illegal_signal(signal):
-    # The text is the text of the runner for this defect (see task_scope).
-    return (
-        f"{type(signal).__name__} is not a legal signal during "
-        f"{ExecutionPhase.RUNNABILITY}"
+def _gate_results(gates, outcomes):
+    """Return the results of the runnability constraints, and the result of
+    can_run. can_run is the last gate (see Task._runnability_gates). A gate
+    with no outcome was not called."""
+    *constraints, can_run = (
+        _gate_result(name, outcome)
+        for (name, _), outcome in zip_longest(gates, outcomes)
     )
+    return tuple(constraints), can_run
+
+
+def uncalled_gate_results(task):
+    """Return the gate results of a task whose gates must not be called now
+    (see BaseRunner.gate_results)."""
+    return _gate_results(task._runnability_gates(), ())
 
 
 def _is_defect(outcome):
@@ -164,18 +183,15 @@ class BaseRunner(_Base):
             disable_concurrency=o.disable_concurrency,
         )
 
-    def runnability_gates(self, task, call=True):
-        """Return a GateResult for each gate of a run of the task, in the
-        order of the run. With call unset, no gate is called. No status is
-        written."""
+    def gate_results(self, task):
+        """Call the gates of a run of the task, in the order of the run. Return
+        the results of the runnability constraints, and the result of can_run.
+        This method writes no status."""
         gates = task._runnability_gates()
-        outcomes = self._gate_outcomes(gates) if call else ()
+        outcomes = self._gate_outcomes(gates)
         for defect in filter(_is_defect, outcomes):
             self._report_gate_defect(task, defect)
-        return tuple(
-            _gate_result(name, outcome)
-            for (name, _), outcome in zip_longest(gates, outcomes)
-        )
+        return _gate_results(gates, outcomes)
 
     def _gate_outcomes(self, gates):
         """Call the gates outside a batch, up to the first that does not pass.
@@ -312,9 +328,7 @@ class BaseRunner(_Base):
                 # step, for example skip outside eligibility. The outcome is
                 # ERROR, as for any defect, but the message tells the author what
                 # to correct.
-                msg = f"{type(e).__name__} is not a legal signal during {phase}"
-                if isinstance(e, ConstraintRejection):
-                    msg = f"{msg} - {rejection_direction('a constraint list')}"
+                msg = _illegal_signal(e, phase)
                 task.logger.error(msg, exc_info=True)
                 self.set_status(task, TaskStatus.ERROR, batch_uuid)
                 self.logger.error(f"{task}: {msg} - marked errored")

@@ -109,6 +109,10 @@ def test_the_runnability_marks_a_dependency_in_a_batch_active(e2e_repo, mode):
         workflow, tasks, "SlowProducer", "NeedsProducer"
     )
     assert unsatisfied_of(workflow, consumer) == [(str(producer), "RUNNING", True)]
+    (row,) = LocalSessionClient(workflow.session).dependency_statuses(
+        consumer.identity_key
+    )
+    assert (row.status, row.active) == ("RUNNING", True)
 
     gate.set()
     batch_a.wait()
