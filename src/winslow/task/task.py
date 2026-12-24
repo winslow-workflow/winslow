@@ -3,7 +3,7 @@ import logging
 import string
 import weakref
 from contextlib import contextmanager
-from functools import cached_property
+from functools import cached_property, partial
 
 from winslow.exceptions import MisconfigurationError
 from winslow.constraints import (
@@ -57,6 +57,13 @@ def _rejection_as_signal(ctype):
         yield
     except exceptions.ConstraintRejection as e:
         raise _REJECTION_SIGNALS[ctype](str(e), context=e.context) from e
+
+
+def _constrained(constraint, task):
+    """Call a runnability constraint as its list calls it: a rejection becomes
+    the block of the task."""
+    with _rejection_as_signal(ConstraintType.RUNNABILITY):
+        return constraint(task)
 
 
 # Class-level gates. The graph evaluates them at init, before an instance exists.
@@ -537,18 +544,10 @@ class Task(_ParameterizationBase):
         """Return a (name, call) pair for each gate of a run, in the order of
         the runner: each runnability constraint, then can_run. The runner and
         the runnability read use this one list (see
-        BaseRunner.evaluate_runnability)."""
-
-        def constrained(constraint):
-            def gate():
-                with _rejection_as_signal(ConstraintType.RUNNABILITY):
-                    return constraint(self)
-
-            return gate
-
+        BaseRunner.runnability_gates)."""
         constraints = self._constraint_instances[ConstraintType.RUNNABILITY]
         return (
-            *((type(c).__name__, constrained(c)) for c in constraints),
+            *((type(c).__name__, partial(_constrained, c, self)) for c in constraints),
             ("can_run", self.can_run),
         )
 

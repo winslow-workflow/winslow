@@ -2,6 +2,7 @@ from contextlib import contextmanager
 from dataclasses import replace
 from datetime import datetime
 from functools import partial
+from itertools import zip_longest
 
 from winslow.task import TaskStatus
 from winslow._base import _Base
@@ -66,37 +67,59 @@ def _reason(signal):
     return {"message": str(signal), "context": getattr(signal, "context", None)}
 
 
-def _gate_results(gates, on_error):
-    """Yield a GateResult for each (name, call) gate. The evaluation stops at
-    the first gate that does not pass, as the runner stops. Each gate after
-    that one yields a result that is not evaluated."""
-    held = False
-    for name, gate in gates:
-        result = GateResult(name) if held else _gate_result(name, gate, on_error)
-        held = held or result.passed is not True
-        yield result
-
-
-def _gate_result(name, gate, on_error):
+def _gate_outcome(gate):
+    """Call one gate and return its outcome as a value: the bool of its
+    result, or the exception that it raised. A sys.exit() in a gate is a
+    BaseException, and it must not stop the thread that serves the read."""
     try:
-        return GateResult(name, passed=bool(gate()))
-    except TaskBlock as e:
-        return GateResult(name, passed=False, **_reason(e))
-    except TaskSignal as e:
-        # The text is the text of the runner for this defect (see task_scope).
-        on_error(e)
-        illegal = f"{type(e).__name__} is not a legal signal during runnability"
-        direction = (
-            f" - {rejection_direction('a constraint list')}"
-            if isinstance(e, ConstraintRejection)
-            else ""
-        )
-        return GateResult(name, error=f"{illegal}{direction}")
-    # A sys.exit() in a gate is a BaseException. It must not stop the thread
-    # that serves the read.
+        return bool(gate())
     except (SystemExit, Exception) as e:
-        on_error(e)
-        return GateResult(name, error=f"{type(e).__name__}: {e}")
+        return e
+
+
+def _until_held(outcomes):
+    """Yield each outcome up to the first that is not a pass, and that one
+    too. The runner stops at the same gate."""
+    for outcome in outcomes:
+        yield outcome
+        if outcome is not True:
+            return
+
+
+def _gate_result(name, outcome):
+    """Return the GateResult of one outcome of a gate. None is the outcome of
+    a gate that was not called."""
+    match outcome:
+        case None:
+            return GateResult(name)
+        case bool():
+            return GateResult(name, passed=outcome)
+        case TaskBlock():
+            return GateResult(name, passed=False, **_reason(outcome))
+        case ConstraintRejection():
+            return GateResult(
+                name,
+                error=f"{_illegal_signal(outcome)} - "
+                f"{rejection_direction('a constraint list')}",
+            )
+        case TaskSignal():
+            return GateResult(name, error=_illegal_signal(outcome))
+        case _:
+            return GateResult(name, error=f"{type(outcome).__name__}: {outcome}")
+
+
+def _illegal_signal(signal):
+    # The text is the text of the runner for this defect (see task_scope).
+    return (
+        f"{type(signal).__name__} is not a legal signal during "
+        f"{ExecutionPhase.RUNNABILITY}"
+    )
+
+
+def _is_defect(outcome):
+    """A block is a legal answer of a gate. Each other exception is a defect
+    of the gate."""
+    return isinstance(outcome, BaseException) and not isinstance(outcome, TaskBlock)
 
 
 class BaseRunner(_Base):
@@ -141,9 +164,21 @@ class BaseRunner(_Base):
             disable_concurrency=o.disable_concurrency,
         )
 
-    def evaluate_runnability(self, task):
-        """Return a GateResult for each gate of a run of the task. No status
-        is written.
+    def runnability_gates(self, task, call=True):
+        """Return a GateResult for each gate of a run of the task, in the
+        order of the run. With call unset, no gate is called. No status is
+        written."""
+        gates = task._runnability_gates()
+        outcomes = self._gate_outcomes(gates) if call else ()
+        for defect in filter(_is_defect, outcomes):
+            self._report_gate_defect(task, defect)
+        return tuple(
+            _gate_result(name, outcome)
+            for (name, _), outcome in zip_longest(gates, outcomes)
+        )
+
+    def _gate_outcomes(self, gates):
+        """Call the gates outside a batch, up to the first that does not pass.
 
         The gates get an execution context with the session baseline and a uuid
         of their own. A transient value of a gate thus stays out of the cache
@@ -153,18 +188,14 @@ class BaseRunner(_Base):
             batch_cache(probe),
             scoped_execution_context(self._new_execution_context(probe)),
         ):
-            return tuple(
-                _gate_results(
-                    task._runnability_gates(), partial(self._report_gate_error, task)
-                )
-            )
+            return tuple(_until_held(_gate_outcome(gate) for _, gate in gates))
 
-    def _report_gate_error(self, task, error):
+    def _report_gate_defect(self, task, defect):
         task.logger.error(
-            f"A runnability gate of {task} raised outside a batch", exc_info=error
+            f"A runnability gate of {task} raised outside a batch", exc_info=defect
         )
         emit_unscoped_error(
-            error,
+            defect,
             workflow_name=self.workflow.instance_name,
             session_id=self.workflow.session_id,
             workflow_instance=str(self.workflow),

@@ -31,7 +31,6 @@ from winslow.model import (
     Descriptors,
     BatchOutcome,
     DependencyStatus,
-    GateResult,
     Runnability,
     EnvInfo,
     HostStats,
@@ -247,11 +246,9 @@ class LocalSessionClient(SessionClient):
         task, dependencies, statuses = self._dependencies(task_key)
         status = statuses[task]
         held = unsatisfied(dependencies, statuses)
-        evaluated = not held and status not in ACTIVE_STATUSES | {TaskStatus.SKIPPED}
-        *constraints, can_run = (
-            self._workflow.runner.evaluate_runnability(task)
-            if evaluated
-            else (GateResult(name) for name, _ in task._runnability_gates())
+        *constraints, can_run = self._workflow.runner.runnability_gates(
+            task,
+            call=not held and status not in ACTIVE_STATUSES | {TaskStatus.SKIPPED},
         )
         return Runnability(
             key=task.identity_key,
