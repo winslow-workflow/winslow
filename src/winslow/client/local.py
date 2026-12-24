@@ -263,17 +263,18 @@ class LocalSessionClient(SessionClient):
                 "runnability calls the gates of a task, and a step of a "
                 "batch runs on this thread - call it outside the task code."
             )
-        task, dependencies, statuses = self._live_statuses(task_key)
-        held = unsatisfied(dependencies, statuses)
+        live = self._live_statuses(task_key)
+        status = live.statuses[live.task]
+        held = unsatisfied(live.dependencies, live.statuses)
         constraints, can_run = (
-            uncalled_gate_results(task)
-            if held or statuses[task] in _NO_GATE_STATUSES
-            else self._workflow.runner.gate_results(task)
+            uncalled_gate_results(live.task)
+            if held or status in _NO_GATE_STATUSES
+            else self._workflow.runner.gate_results(live.task)
         )
         return Runnability(
-            key=task.identity_key,
-            status=statuses[task].name,
-            dependencies=_dependency_rows(held, statuses),
+            key=live.task.identity_key,
+            status=status.name,
+            dependencies=_dependency_rows(held, live.statuses),
             constraints=constraints,
             can_run=can_run,
         )

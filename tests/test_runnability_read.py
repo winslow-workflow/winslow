@@ -174,12 +174,15 @@ def test_a_gate_reads_the_flags_and_a_transient_value_of_its_own(gates):
     """The gate gets an execution context. Its transient value is computed one
     time in the read, and a later read or batch does not reuse it."""
     workflow, tasks, _ = gates
+    before = dict(_TRANSIENT_CACHE)
 
     assert read(gates, "ReadsTheBatch").can_run.passed is True
     assert workflow.target["draws"] == 1
+    assert _TRANSIENT_CACHE == before
 
     assert read(gates, "ReadsTheBatch").can_run.passed is True
     assert workflow.target["draws"] == 2
+    assert _TRANSIENT_CACHE == before
 
 
 def test_no_gate_is_called_while_a_dependency_is_unsatisfied(gates):

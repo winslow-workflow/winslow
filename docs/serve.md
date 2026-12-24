@@ -602,7 +602,7 @@ of its dependencies, so a reviewer reads its producers (see [Reviews](review-cyc
 
 The read calls the gates in the order of a run, with the batch options of the session, up to the first gate
 that does not pass. It calls them where `dependencies` is empty, no batch works on the task and the task is
-not skipped. Each gate after that one has `passed` null.
+not skipped. Each gate that the read does not call has `passed` null.
 
 `review_files` serves
 the paths of the review files of a task (see [Reviews](review-cycle.md#read-the-files-from-a-client)).

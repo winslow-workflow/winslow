@@ -99,7 +99,7 @@ def _until_held(outcomes):
 
 def _gate_result(name, outcome):
     """Return the GateResult of one outcome of a gate. None is the outcome of
-    a gate that no caller called."""
+    a gate that the read did not call."""
     match outcome:
         case None:
             return GateResult(name)
