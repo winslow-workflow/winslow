@@ -251,6 +251,26 @@ def test_a_limit_that_raises_stays_with_the_pairs_of_its_reviewer(story, monkeyp
     assert answer[(CHAPTERS[0], FACTS)].state == "declined"
 
 
+def test_a_limit_that_raises_on_an_unpassed_pair_gives_its_reason_one_time(
+    story, monkeypatch
+):
+    def no_limit(self):
+        raise RuntimeError("no limit today")
+
+    # The state of an unpassed pair asks for the limit, so the pair is unread.
+    story.round(STYLE, 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
+    story.round(FACTS, 1, {CHAPTERS[0]: [], CHAPTERS[1]: []})
+    monkeypatch.setattr(type(story[STYLE]), "get_max_reviews", no_limit)
+
+    answer = pairs(story)
+
+    unread = answer[(CHAPTERS[0], STYLE)]
+    assert (unread.state, unread.limit) == (None, None)
+    assert unread.error == "RuntimeError: no limit today"
+    assert answer[(CHAPTERS[0], FACTS)].state == "passed"
+    assert answer[(CHAPTERS[0], FACTS)].error is None
+
+
 def test_a_limit_of_zero_puts_each_pair_at_the_limit_with_no_round(story, monkeypatch):
     monkeypatch.setattr(type(story[STYLE]), "max_reviews", 0)
 

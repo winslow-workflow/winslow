@@ -414,7 +414,7 @@ class SessionClient(Port):
         "pair in the state limit. A declined pair at the limit has the state "
         "limit, and actioned shows it. A pair that the read could not read "
         "has error set and passes states. This read calls review_fingerprint "
-        "of each producer and writes nothing.",
+        "of each producer, and writes no status and no file.",
     )
     record_detail = Read(
         requires=Permission.VIEW_TASK,

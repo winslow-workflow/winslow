@@ -248,7 +248,9 @@ def _unread_pair(producer, reviewer, error):
         used=None,
         limit=limit,
         path=None,
-        error="; ".join(filter(None, (error, limit_error))),
+        # The read of the state asks for the limit too, so a faulty getter
+        # gives one reason two times.
+        error="; ".join(dict.fromkeys(filter(None, (error, limit_error)))),
     )
 
 

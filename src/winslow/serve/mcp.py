@@ -419,10 +419,10 @@ class McpEndpoint:
         reviewer. A pair with state limit and no failures has work that
         changed after the last round: raise max_reviews of the reviewer, or
         remove its folder. error has text where a pair could not be read:
-        state or used is then null. states keeps the pairs in the named
+        state, used or limit is then null. states keeps the pairs in the named
         states and each pair with an error, for example ["declined",
         "limit"]. producer and reviewer each take a task key and keep the
-        pairs of that task. The tool writes nothing. The status of a task
+        pairs of that task. The tool writes no status and no file. The status of a task
         follows the state at its next check."""
         return await self._read(
             SessionClient.review_states,
