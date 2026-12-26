@@ -186,6 +186,15 @@ the fingerprint of the file before it, or a fingerprint that that file carries o
 repeats has no reason, and counts for each of its producers. At the limit a person raises `max_reviews` of the
 reviewer, or removes its folder to start its reviews again.
 
+A program finds the pairs where a person decides with the `review_states` read of a [served session](serve.md): one
+call returns each producer with each of its reviewers, the state, the open failures and the counted rounds. The read
+covers each eligible pair of the workflow, whatever filter launched the session. The state is that of the files now,
+and the status of a task follows it at the next check of the task. A pair at the limit has the state `limit` also
+where the producer set `actioned`, and `actioned` of the pair is then true: a program that looks for the declined
+pairs asks for `declined` and `limit`, and reads `actioned`. A pair in `limit` has one of two forms. With open
+failures, the producer is blocked and a person decides on the failures. With no open failures, the work changed after
+the last round, and the pair waits for a higher `max_reviews` or for the removal of the folder.
+
 ## The statuses
 
 The first row that matches holds. A producer answers across all its reviewers:

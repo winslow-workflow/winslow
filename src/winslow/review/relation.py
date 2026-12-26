@@ -3,7 +3,13 @@ the startup checks, and the review files of a task for a client."""
 
 from winslow.util import to_tuple
 from winslow.exceptions import MisconfigurationError
-from winslow.model import ProducerReview, ReviewEdge, ReviewerFiles, ReviewFiles
+from winslow.model import (
+    ProducerReview,
+    ReviewEdge,
+    ReviewerFiles,
+    ReviewFiles,
+    ReviewPair,
+)
 
 from .mixins import Producer, Reviewer, _Reads
 
@@ -62,6 +68,30 @@ def review_files(task):
         }
         return ReviewFiles(reviewer=None, producer=producer)
     return ReviewFiles(reviewer=None, producer=None)
+
+
+def review_states(tasks, states=None, producer=None, reviewer=None):
+    """Return the ReviewPair of each producer of tasks with each of its
+    reviewers. tasks is in pipeline order, and so is the result. producer and
+    reviewer are None or a task, and each keeps only the pairs of that task.
+    states is None or a set of ReviewState values.
+
+    A pair with an error has no state, so it passes states. A caller that
+    asks for one state thus still sees each pair that the read cannot read."""
+    reads = _Reads()
+    pairs = (
+        pair
+        for task in tasks
+        if isinstance(task, Producer) and producer in (None, task)
+        for pair in _pairs_of(
+            task, [r for r in task.reviewers if reviewer in (None, r)], reads
+        )
+    )
+    return tuple(
+        pair
+        for pair in pairs
+        if states is None or pair.state is None or pair.state in states
+    )
 
 
 def _check_declaration(task_class):
@@ -150,6 +180,66 @@ def _check_content_types(reviewer):
             f"the producers declare {declared}. Add the types to content_types of a "
             f"producer, or remove them from content_types."
         )
+
+
+def _attempt(read):
+    """Return (value, None) of the call, or (None, error text) when it raises.
+    The code of a workflow and the files of a person are behind each call, and
+    a fault of one pair must not hide the other pairs from the caller."""
+    try:
+        return read(), None
+    except Exception as exc:
+        return None, ": ".join(filter(None, (type(exc).__name__, str(exc))))
+
+
+def _pairs_of(producer, reviewers, reads):
+    """Return the ReviewPair of the producer with each of the reviewers. One
+    fingerprint serves all of them, as in Producer._reviews."""
+    if not reviewers:
+        return ()
+    fingerprint, error = _attempt(producer._fingerprint)
+    return tuple(
+        _unread_pair(producer, reviewer, error)
+        if error
+        else _pair(producer, reviewer, fingerprint, reads)
+        for reviewer in reviewers
+    )
+
+
+def _pair(producer, reviewer, fingerprint, reads):
+    read, error = _attempt(
+        lambda: reviewer._file_and_review(producer, fingerprint, reads)
+    )
+    if error:
+        return _unread_pair(producer, reviewer, error)
+    file, review = read
+    # A gate counts the rounds only for work that did not pass. The count
+    # reads each file of the reviewer, so it can fail where the state is good.
+    used, error = _attempt(lambda: reviewer._review_count(producer, reads))
+    return ReviewPair(
+        producer=producer.identity_key,
+        reviewer=reviewer.identity_key,
+        state=review.state.value,
+        actioned=bool(review.failures) and file.actioned,
+        used=used,
+        limit=reviewer.get_max_reviews(),
+        path=str(file.path.resolve()) if file else None,
+        failures=tuple(review.failures),
+        error=error,
+    )
+
+
+def _unread_pair(producer, reviewer, error):
+    return ReviewPair(
+        producer=producer.identity_key,
+        reviewer=reviewer.identity_key,
+        state=None,
+        actioned=False,
+        used=None,
+        limit=reviewer.get_max_reviews(),
+        path=None,
+        error=error,
+    )
 
 
 def _producer_review(producer, reviewer, fingerprint, reads):

@@ -12,7 +12,7 @@ from typing import NamedTuple
 import psutil
 
 from winslow.conf import settings
-from winslow.review import review_files
+from winslow.review import Producer, Reviewer, ReviewState, review_files, review_states
 from winslow.cache import declared_entries
 from winslow.client.base import AppClient, SessionClient
 from winslow.exceptions import RequestError
@@ -50,6 +50,24 @@ from winslow.session import AppActionHandler
 # The read calls no gate of a task in one of these statuses. A batch works on
 # the task, or no run reaches its gates.
 _NO_GATE_STATUSES = ACTIVE_STATUSES | {TaskStatus.SKIPPED}
+
+
+def _review_state_values(states):
+    """Return the states of a review_states call as a frozenset, or None for
+    no filter. An empty list is refused: it can mean each state or no state,
+    and a caller that reads no pair from it would decide that nothing waits."""
+    if states is None:
+        return None
+    known = [state.value for state in ReviewState]
+    is_list = isinstance(states, (list, tuple)) and bool(states)
+    unknown = [state for state in states if state not in known] if is_list else []
+    if not is_list or unknown:
+        raise RequestError(
+            f"review_states takes states as a list of one or more of {known}, got "
+            f"{states!r} - name the states to keep, for example ['declined', "
+            f"'limit'], or omit states for every state."
+        )
+    return frozenset(states)
 
 
 class _LiveStatuses(NamedTuple):
@@ -296,6 +314,31 @@ class LocalSessionClient(SessionClient):
     def review_files(self, task_key):
         self._require_live()
         return review_files(self._resolve_task(task_key))
+
+    def review_states(self, states=None, producer=None, reviewer=None):
+        self._require_live()
+        return review_states(
+            self._workflow.tasks,
+            states=_review_state_values(states),
+            producer=self._resolve_review_task(producer, Producer),
+            reviewer=self._resolve_review_task(reviewer, Reviewer),
+        )
+
+    def _resolve_review_task(self, task_key, mixin):
+        """Return the task of the key, or None for no key. A key of a task of
+        another kind is refused. An empty answer to it would say that no pair
+        waits, which a caller with a wrong key must not read."""
+        if task_key is None:
+            return None
+        task = self._resolve_task(task_key)
+        if not isinstance(task, mixin):
+            kind = mixin.__name__
+            raise RequestError(
+                f"review_states takes the key of a {kind} as {kind.lower()}, and "
+                f"{task_key!r} is {task}, which is no {kind} - pass the key of a "
+                f"{kind} task, or omit {kind.lower()} for the pairs of every {kind}."
+            )
+        return task
 
     def _resolve_task(self, task_key):
         try:

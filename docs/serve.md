@@ -583,7 +583,7 @@ The metadata lists the `scopes` of that backend, so the agent asks the issuer fo
 | discover | `list_sessions`, `descriptors`, `manifests`, `host_stats` |
 | sessions | `start_session`, `restore_session`, `end_session` |
 | read | `snapshot`, `roster`, `task_detail`, `dependency_statuses`, `runnability`, `history`, `batch`, `record_detail` |
-| read the review files | `review_files` |
+| read the reviews | `review_files`, `review_states` |
 | act | `run_tasks`, `check_tasks`, `stop_batch`, `load_cache_entries`, `clear_cache_entries` |
 
 `descriptors` lists the workflows the engine can start with their options. Its rows fill the
@@ -606,6 +606,22 @@ not skipped. Each gate that the read does not call has `passed` null.
 
 `review_files` serves
 the paths of the review files of a task (see [Reviews](review-cycle.md#read-the-files-from-a-client)).
+
+`review_states` returns each producer of the session with each of its reviewers, in pipeline order, so a
+client finds in one call the reviews where a person decides (see [Reviews](review-cycle.md#the-states)).
+Each pair has these fields:
+
+- `producer` and `reviewer`: the keys of the two tasks.
+- `state`: `passed`, `review`, `fix`, `declined` or `limit`.
+- `actioned`: true where the producer set `actioned` on failures that stand.
+- `used` and `limit`: the counted rounds of the pair, and `max_reviews` of the reviewer.
+- `path` and `failures`: the last file of the reviewer for the producer, and its open failures as the
+  reviewer wrote them.
+- `error`: the reason where the read cannot read the pair. `state` or `used` is then null.
+
+It takes three optional arguments that narrow the pairs: `states`, a list of states to keep, and `producer`
+and `reviewer`, each the key of one task. A pair with an `error` stays in the answer under each list of
+`states`.
 
 `batch` takes `wait`, a number of seconds, so an agent learns the end of a batch in one call: the call
 answers when the batch is complete. When the time is over first, the answer is the outcome as it stands,

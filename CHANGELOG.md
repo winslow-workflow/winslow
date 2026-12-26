@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and Winslow follows [Semantic Versioning](https://semver.org/) (pre-1.0: minor
 versions may include breaking changes).
 
+## [Unreleased]
+
+### Added
+
+- The read `review_states(states, producer, reviewer)` of `SessionClient`, and the MCP tool of the same name,
+  return each producer of a session with each of its reviewers, in pipeline order: the state as the review
+  files stand, `actioned`, the counted rounds as `used` beside `limit`, and the open failures with the path
+  of their file. A client with no person at hand finds in one call the pairs where a person decides,
+  `declined` and `limit`. Each argument is optional and narrows the pairs. A pair that the read cannot read
+  has `error` with the reason, and the other pairs stay whole. The read writes nothing. The in-process
+  client and the websocket client both serve it.
+
 ## [0.14.0] — 2026-12-24
 
 ### Added

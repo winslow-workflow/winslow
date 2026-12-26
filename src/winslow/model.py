@@ -440,6 +440,29 @@ class ReviewFiles:
 
 
 @dataclass(frozen=True)
+class ReviewPair:
+    """One producer with one of its reviewers, as the files stand (see
+    SessionClient.review_states). producer and reviewer are identity keys. One
+    read of the last file of the reviewer for the producer gives state,
+    actioned, path and failures."""
+
+    producer: str
+    reviewer: str
+    # The value of the ReviewState. None where error says why it is unread.
+    state: str | None
+    # True where the failures stand and the producer set actioned. A pair at
+    # the limit has the state limit, so only this shows that it is declined.
+    actioned: bool
+    # The rounds that count toward limit. None where error says why.
+    used: int | None
+    limit: int
+    path: str | None
+    # The open failures, as the file holds them.
+    failures: tuple[dict, ...] = ()
+    error: str | None = None
+
+
+@dataclass(frozen=True)
 class TaskOutcome:
     """The outcome of one task in one batch: the status of the record store
     plus the record fields a history row shows."""

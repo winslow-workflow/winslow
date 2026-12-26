@@ -164,6 +164,13 @@ class Reviewer:
         """Return the Review of the producer task with this reviewer. fingerprint
         is the fingerprint of the producer now. reads holds the reads of the
         evaluation (see _Reads)."""
+        return self._file_and_review(task, fingerprint, reads)[1]
+
+    def _file_and_review(self, task, fingerprint, reads):
+        """Return the last file of this reviewer for the producer task, or
+        None, and the Review that follows from it. A read that serves the file
+        with its state takes both from here, so a round that arrives during
+        the read cannot give the file of one round and the state of another."""
         file = self.review_folder.last_file(task.identity_key)
         # Only a passed file of another fingerprint needs the edges.
         needs_edges = file and not file.failures and file.fingerprint != fingerprint
@@ -176,7 +183,9 @@ class Reviewer:
             file, fingerprint, lambda: self._at_limit(task, reads), carried
         )
         failures = open_failures(file, fingerprint)
-        return Review(self.identity_key, task.identity_key, state, failures, is_carried)
+        return file, Review(
+            self.identity_key, task.identity_key, state, failures, is_carried
+        )
 
     def _carried(self, edges, start):
         return carried_from(

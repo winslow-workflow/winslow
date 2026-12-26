@@ -31,6 +31,7 @@ from winslow.model import (
     DependencyStatus,
     Runnability,
     ReviewFiles,
+    ReviewPair,
     HostStats,
     ManifestInfo,
     RecordDetail,
@@ -396,6 +397,24 @@ class SessionClient(Port):
         doc="Return the ReviewFiles of one task: for a reviewer, its folder, its "
         "next round and the fingerprints; for a producer, its file with each "
         "reviewer and the edges of that reviewer, with absolute paths.",
+    )
+    review_states = Read(
+        requires=Permission.VIEW_TASK,
+        states=(list[str] | None, None),
+        producer=(str | None, None),
+        reviewer=(str | None, None),
+        result=ReviewPair,
+        many=True,
+        doc="Return a ReviewPair per producer and reviewer of the workflow, in "
+        "pipeline order: the state as the review files stand, the counted "
+        "rounds against the limit, and the open failures with the path of "
+        "their file. producer and reviewer each take an identity key and keep "
+        "the pairs of that task. states keeps the pairs in one of the named "
+        "states. A person decides on a pair in the state declined, and on a "
+        "pair in the state limit. A declined pair at the limit has the state "
+        "limit, and actioned shows it. A pair that the read could not read "
+        "has error set and passes states. This read calls review_fingerprint "
+        "of each producer and writes nothing.",
     )
     record_detail = Read(
         requires=Permission.VIEW_TASK,

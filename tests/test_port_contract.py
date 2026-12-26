@@ -26,6 +26,7 @@ from winslow.model import (
     HostStats,
     ManifestInfo,
     RecordDetail,
+    ReviewPair,
     Runnability,
     SessionParams,
     SessionInfo,
@@ -181,6 +182,12 @@ class McpSessionPort:
 
     def runnability(self, key):
         return CODEC.decode(Runnability, self._call("runnability", task_key=key))
+
+    def review_states(self, **filters):
+        return tuple(
+            CODEC.decode(ReviewPair, row)
+            for row in _aslist(self._call("review_states", **filters))
+        )
 
     def record_detail(self, batch_uuid, key):
         return CODEC.decode(
@@ -423,6 +430,16 @@ def test_the_runnability_serves_each_gate_with_its_reason(port):
         "can_run", error="SystemExit: 3"
     )
     assert lane.snapshot().tasks[keys["Exits"]] == "READY_TO_PROCESS"
+
+
+def test_the_review_states_of_a_session_with_no_review_are_empty(port):
+    row = started(port.create_session("my-workflow"))
+    lane = port.session(row.session_id)
+
+    assert lane.review_states() == ()
+    assert lane.review_states(states=["declined", "limit"]) == ()
+    with pytest.raises(RequestError, match="or omit states for every state"):
+        lane.review_states(states=["done"])
 
 
 def test_the_cache_surface_loads_and_clears(port):

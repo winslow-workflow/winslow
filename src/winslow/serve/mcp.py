@@ -398,6 +398,41 @@ class McpEndpoint:
         )
 
     @tool
+    async def review_states(
+        self,
+        session_id: str,
+        states: list[str] | None = None,
+        producer: str | None = None,
+        reviewer: str | None = None,
+    ) -> list:
+        """Each producer of the workflow with each of its reviewers, in
+        pipeline order, as the review files stand now. Call it to find the
+        reviews that wait for a decision: a person decides on a pair with
+        state declined, and on a pair with state limit. Each pair has
+        producer and reviewer (task keys), state: passed, review, fix,
+        declined or limit, actioned, used, limit, path, failures and error.
+        failures holds the open failures of the file at path, as the reviewer
+        wrote them, with the reply of the producer where it wrote one.
+        actioned true means that the producer set actioned on these failures:
+        a declined pair at the limit has state limit and actioned true. used
+        is the number of counted rounds against limit, the max_reviews of the
+        reviewer. A pair with state limit and no failures has work that
+        changed after the last round: raise max_reviews of the reviewer, or
+        remove its folder. error has text where a pair could not be read:
+        state or used is then null. states keeps the pairs in the named
+        states and each pair with an error, for example ["declined",
+        "limit"]. producer and reviewer each take a task key and keep the
+        pairs of that task. The tool writes nothing. The status of a task
+        follows the state at its next check."""
+        return await self._read(
+            SessionClient.review_states,
+            states,
+            producer,
+            reviewer,
+            session_id=session_id,
+        )
+
+    @tool
     async def history(
         self, session_id: str, limit: int | None = None, before: str | None = None
     ) -> list:
