@@ -59,9 +59,12 @@ def _review_state_values(states):
     if states is None:
         return None
     known = [state.value for state in ReviewState]
-    is_list = isinstance(states, (list, tuple)) and bool(states)
-    unknown = [state for state in states if state not in known] if is_list else []
-    if not is_list or unknown:
+    is_named = (
+        isinstance(states, (list, tuple))
+        and len(states) > 0
+        and all(state in known for state in states)
+    )
+    if not is_named:
         raise RequestError(
             f"review_states takes states as a list of one or more of {known}, got "
             f"{states!r} - name the states to keep, for example ['declined', "

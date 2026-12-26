@@ -290,3 +290,9 @@ class TaskActionRequired(TaskSignal):
 
     Shortcut: task.require_action.
     """
+
+
+def error_text(exc):
+    """Return the type and the message of the exception as one line, for a
+    result that reports a fault in place of raising it."""
+    return ": ".join(filter(None, (type(exc).__name__, str(exc))))

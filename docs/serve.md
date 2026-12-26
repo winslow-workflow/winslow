@@ -617,11 +617,19 @@ Each pair has these fields:
 - `used` and `limit`: the counted rounds of the pair, and `max_reviews` of the reviewer.
 - `path` and `failures`: the last file of the reviewer for the producer, and its open failures as the
   reviewer wrote them.
-- `error`: the reason where the read cannot read the pair. `state` or `used` is then null.
+- `error`: the reason where the read cannot read the pair. `state`, `used` or `limit` is then null, and
+  the reason names the file where a review file is the cause.
 
 It takes three optional arguments that narrow the pairs: `states`, a list of states to keep, and `producer`
 and `reviewer`, each the key of one task. A pair with an `error` stays in the answer under each list of
-`states`.
+`states`. The read refuses an empty list of `states`, a value that is no state, a key of no task, a
+`producer` key of a task that is no producer and a `reviewer` key of a task that is no reviewer: an empty
+answer to a wrong question would say that no review waits.
+
+`path` names the last file also where its failures no longer stand, because the work changed after the
+round: `failures` is then empty. The read writes no status and no file. Like a check, it reads the review
+files through the caches of the process. A round that arrives during the read can count in `used` of a pair
+whose `state` is from the round before, so read the pair again before you act on a count.
 
 `batch` takes `wait`, a number of seconds, so an agent learns the end of a batch in one call: the call
 answers when the batch is complete. When the time is over first, the answer is the outcome as it stands,

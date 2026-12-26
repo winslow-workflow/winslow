@@ -2,7 +2,7 @@
 the startup checks, and the review files of a task for a client."""
 
 from winslow.util import to_tuple
-from winslow.exceptions import MisconfigurationError
+from winslow.exceptions import MisconfigurationError, error_text
 from winslow.model import (
     ProducerReview,
     ReviewEdge,
@@ -79,13 +79,17 @@ def review_states(tasks, states=None, producer=None, reviewer=None):
     A pair with an error has no state, so it passes states. A caller that
     asks for one state thus still sees each pair that the read cannot read."""
     reads = _Reads()
+    kept = (
+        (task, [r for r in task.reviewers if reviewer is None or r is reviewer])
+        for task in tasks
+        if isinstance(task, Producer) and (producer is None or task is producer)
+    )
     pairs = (
         pair
-        for task in tasks
-        if isinstance(task, Producer) and producer in (None, task)
-        for pair in _pairs_of(
-            task, [r for r in task.reviewers if reviewer in (None, r)], reads
-        )
+        for task, reviewers in kept
+        # A producer with no reviewer left is not asked for its fingerprint.
+        if reviewers
+        for pair in _pairs_of(task, reviewers, reads)
     )
     return tuple(
         pair
@@ -189,14 +193,12 @@ def _attempt(read):
     try:
         return read(), None
     except Exception as exc:
-        return None, ": ".join(filter(None, (type(exc).__name__, str(exc))))
+        return None, error_text(exc)
 
 
 def _pairs_of(producer, reviewers, reads):
     """Return the ReviewPair of the producer with each of the reviewers. One
     fingerprint serves all of them, as in Producer._reviews."""
-    if not reviewers:
-        return ()
     fingerprint, error = _attempt(producer._fingerprint)
     return tuple(
         _unread_pair(producer, reviewer, error)
@@ -207,47 +209,55 @@ def _pairs_of(producer, reviewers, reads):
 
 
 def _pair(producer, reviewer, fingerprint, reads):
-    read, error = _attempt(
-        lambda: reviewer._file_and_review(producer, fingerprint, reads)
-    )
-    if error:
-        return _unread_pair(producer, reviewer, error)
-    file, review = read
+    read, read_error = _attempt(lambda: _read(producer, reviewer, fingerprint, reads))
+    if read_error:
+        return _unread_pair(producer, reviewer, read_error)
     # A gate counts the rounds only for work that did not pass. The count
     # reads each file of the reviewer, so it can fail where the state is good.
-    used, error = _attempt(lambda: reviewer._review_count(producer, reads))
+    used, count_error = _attempt(lambda: reviewer._review_count(producer, reads))
+    limit, limit_error = _attempt(reviewer.get_max_reviews)
     return ReviewPair(
         producer=producer.identity_key,
         reviewer=reviewer.identity_key,
-        state=review.state.value,
-        actioned=bool(review.failures) and file.actioned,
         used=used,
-        limit=reviewer.get_max_reviews(),
-        path=str(file.path.resolve()) if file else None,
-        failures=tuple(review.failures),
-        error=error,
+        limit=limit,
+        error="; ".join(filter(None, (count_error, limit_error))) or None,
+        **read,
     )
 
 
+def _read(producer, reviewer, fingerprint, reads):
+    """Return the fields of a ReviewPair that the last file of the reviewer for
+    the producer gives. One read of the file gives all of them."""
+    file, review = reviewer._file_and_review(producer, fingerprint, reads)
+    return {
+        "state": review.state.value,
+        "actioned": bool(review.failures) and file.actioned,
+        "path": str(file.path.resolve()) if file else None,
+        "failures": tuple(review.failures),
+    }
+
+
 def _unread_pair(producer, reviewer, error):
+    limit, limit_error = _attempt(reviewer.get_max_reviews)
     return ReviewPair(
         producer=producer.identity_key,
         reviewer=reviewer.identity_key,
         state=None,
         actioned=False,
         used=None,
-        limit=reviewer.get_max_reviews(),
+        limit=limit,
         path=None,
-        error=error,
+        error="; ".join(filter(None, (error, limit_error))),
     )
 
 
 def _producer_review(producer, reviewer, fingerprint, reads):
-    file = reviewer.review_folder.last_file(producer.identity_key)
+    file, review = reviewer._file_and_review(producer, fingerprint, reads)
     return ProducerReview(
         round=file.round if file else None,
         path=str(file.path.resolve()) if file else None,
-        state=reviewer._review_of(producer, fingerprint, reads).state.value,
+        state=review.state.value,
         edges=tuple(
             ReviewEdge(
                 author=edge.author,

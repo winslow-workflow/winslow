@@ -37,7 +37,7 @@ from winslow.util import execute_in_threads
 from winslow.cache import batch_cache, reset_phase_cache
 from winslow.model import GateResult
 from winslow.util import new_uuid
-from winslow.exceptions import rejection_direction
+from winslow.exceptions import error_text, rejection_direction
 from winslow.telemetry import emit_task_error, emit_unscoped_error
 
 from .execution import (
@@ -114,7 +114,7 @@ def _gate_result(name, outcome):
         case _:
             return GateResult(
                 name,
-                error=": ".join(filter(None, (type(outcome).__name__, str(outcome)))),
+                error=error_text(outcome),
             )
 
 

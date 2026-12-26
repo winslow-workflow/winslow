@@ -153,7 +153,7 @@ def test_each_state_is_served_with_its_pair(story):
     assert {each.state for each in answer.values()} == {s.value for s in ReviewState}
 
 
-def test_the_state_is_the_state_of_the_gates_and_of_review_files(story):
+def test_the_state_is_the_state_of_the_tasks_own_reviews(story):
     story.round(FACTS, 1, {CHAPTERS[0]: ([FAILURE], True), CHAPTERS[1]: []})
     at_the_limit(story, [FAILURE])
 
@@ -228,6 +228,27 @@ def test_limit_follows_the_getter_of_the_reviewer(story, monkeypatch):
     limits = {reviewer: each.limit for (_, reviewer), each in pairs(story).items()}
 
     assert (limits[STYLE], limits[FACTS]) == (7, 5)
+
+
+def test_a_limit_that_raises_stays_with_the_pairs_of_its_reviewer(story, monkeypatch):
+    def no_limit(self):
+        raise RuntimeError("no limit today")
+
+    story.round(FACTS, 1, {CHAPTERS[0]: ([FAILURE], True), CHAPTERS[1]: []})
+    # A passed pair asks no gate for the limit, so only the read meets the fault.
+    story.round(STYLE, 1, {CHAPTERS[0]: [], CHAPTERS[1]: []})
+    monkeypatch.setattr(type(story[STYLE]), "get_max_reviews", no_limit)
+
+    answer = pairs(story)
+
+    of_style = [each for (_, reviewer), each in answer.items() if reviewer == STYLE]
+    others = [each for (_, reviewer), each in answer.items() if reviewer != STYLE]
+    assert of_style and others
+    assert {each.limit for each in of_style} == {None}
+    assert all("RuntimeError: no limit today" in each.error for each in of_style)
+    assert all(each.error is None and each.limit is not None for each in others)
+    assert {each.state for each in of_style} == {"passed"}
+    assert answer[(CHAPTERS[0], FACTS)].state == "declined"
 
 
 def test_a_limit_of_zero_puts_each_pair_at_the_limit_with_no_round(story, monkeypatch):
@@ -377,6 +398,36 @@ def test_a_filter_by_producer_asks_no_other_fingerprint(story, monkeypatch):
     answer = pairs(story, producer=story.key(CHAPTERS[1]))
 
     assert [each.error for each in answer.values()] == [None, None]
+
+
+def test_a_filter_by_reviewer_asks_no_fingerprint_of_work_it_does_not_review(
+    story, monkeypatch
+):
+    asked = []
+    producers = {type(t) for t in story.tasks.values() if isinstance(t, Producer)}
+    for producer in producers:
+        monkeypatch.setattr(
+            producer,
+            "review_fingerprint",
+            lambda self, original=producer.review_fingerprint: (
+                asked.append(str(self)) or original(self)
+            ),
+        )
+
+    answer = pairs(story, reviewer=story.key(FACTS))
+
+    reviewed = {str(task) for task in story[FACTS].reviewed_tasks}
+    assert answer and set(asked) == reviewed
+    assert len(asked) == len(reviewed)
+
+
+def test_the_paths_are_absolute(story):
+    story.round(FACTS, 1, {CHAPTERS[0]: [FAILURE], CHAPTERS[1]: []})
+
+    served = pair(story, CHAPTERS[0], FACTS)
+
+    assert Path(served.path).is_absolute()
+    assert served.path == file_of(story, FACTS, 1, CHAPTERS[0])
 
 
 def test_the_pairs_are_in_pipeline_order(story):

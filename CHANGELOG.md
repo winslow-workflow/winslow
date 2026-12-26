@@ -15,7 +15,8 @@ versions may include breaking changes).
   files stand, `actioned`, the counted rounds as `used` beside `limit`, and the open failures with the path
   of their file. A client with no person at hand finds in one call the pairs where a person decides,
   `declined` and `limit`. Each argument is optional and narrows the pairs. A pair that the read cannot read
-  has `error` with the reason, and the other pairs stay whole. The read writes nothing. The in-process
+  has `error` with the reason, and the other pairs stay whole. The read writes no status and no file. The
+  in-process
   client and the websocket client both serve it.
 
 ## [0.14.0] — 2026-12-24

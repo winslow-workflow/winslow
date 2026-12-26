@@ -453,9 +453,10 @@ class ReviewPair:
     # True where the failures stand and the producer set actioned. A pair at
     # the limit has the state limit, so only this shows that it is declined.
     actioned: bool
-    # The rounds that count toward limit. None where error says why.
+    # The rounds that count toward limit, and the limit of the reviewer.
+    # Each is None where error says why.
     used: int | None
-    limit: int
+    limit: int | None
     path: str | None
     # The open failures, as the file holds them.
     failures: tuple[dict, ...] = ()
