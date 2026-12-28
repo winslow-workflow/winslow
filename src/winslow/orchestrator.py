@@ -1,5 +1,6 @@
 import os
 import sys
+import time
 import copy
 import json
 import contextlib
@@ -776,7 +777,23 @@ class Orchestrator(_ConfigBase):
         finally:
             # A forced exit skips the lifespan, so the drain runs here for both paths.
             serve.drain(SHUTDOWN_GRACE)
+            self._flush_state(registry)
             shutdown_run_logging()
+
+    def _flush_state(self, registry):
+        """Land the queued state writes of every session before the process
+        exits. The writer threads are daemon threads, so the exit does not
+        wait for them. All sessions share one bound of SHUTDOWN_GRACE seconds."""
+        deadline = time.monotonic() + SHUTDOWN_GRACE
+        for session in registry.sessions():
+            listener = session.workflow.persistence_listener
+            if listener is None:
+                continue
+            if not listener.flush(max(0.0, deadline - time.monotonic())):
+                self.logger.error(
+                    f"The state writes of {session.session_id} did not land in "
+                    f"{SHUTDOWN_GRACE}s - a restore can run its last tasks again."
+                )
 
     def _with_telemetry(self, handle):
         """Run handle with the configurations TELEMETRY lists active. A show

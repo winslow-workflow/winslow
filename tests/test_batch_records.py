@@ -8,7 +8,7 @@ import pytest
 
 from winslow.constants import Mode
 from winslow.events import BatchCompletedEvent, BatchCreatedEvent
-from winslow.model import BatchInfo
+from winslow.model import BatchInfo, task_outcomes
 from winslow.runner.execution import ExecutionStatus
 from winslow.session import Session
 from winslow.task.status import TaskStatus as S
@@ -84,6 +84,35 @@ def test_the_close_stamps_outcomes_and_dumps_the_logs(
         / "logs"
     )
     assert "gated says hello" in (logs_dir / f"{gated.identity_key}.log").read_text()
+
+
+def test_the_close_record_carries_the_outcome_of_each_task(e2e_repo, state_store):
+    workflow, session = persisted_gates(e2e_repo, state_store)
+    gate, batch = start_gated_batch(workflow, by_name(workflow))
+
+    (open_record,) = state_store.load_open_batches(session.session_id)
+    assert open_record.outcomes is None
+
+    gate.set()
+    batch.wait()
+    workflow.persistence_listener.flush()
+
+    payload = record_payload(state_store, session, batch)
+    history = workflow.runner.record_store(batch.uuid)
+    assert {
+        key: {name: value for name, value in outcome.items() if name != "phases"}
+        for key, outcome in payload["outcomes"].items()
+    } == {key: asdict(outcome) for key, outcome in task_outcomes(history).items()}
+    assert set(payload["outcomes"]) == set(payload["tasks"])
+    outcome = payload["outcomes"][by_name(workflow)["Gated"].identity_key]
+    assert outcome["status"] == "COMPLETED"
+    assert outcome["duration"] is not None
+    phases = outcome["phases"]
+    assert "run" in [span["phase"] for span in phases]
+    assert all(span["duration"] is not None for span in phases)
+    assert [span["started_at"] for span in phases] == sorted(
+        span["started_at"] for span in phases
+    )
 
 
 def test_a_stopped_batch_closes_stopped(e2e_repo, state_store):

@@ -34,6 +34,11 @@ SIGNAL_CONTEXT_SIZE_BYTES = 32 * 1024
 # The batches of one history page when the client names no limit.
 HISTORY_PAGE_SIZE = 20
 
+# The waits in seconds before each new attempt of a failed state write. The
+# writer of a session tries once more after each wait, then drops the write
+# (see SessionPersistenceSubscriber).
+STATE_WRITE_RETRY_DELAYS = (0.5, 2, 8, 30)
+
 # The directories are relative to the CWD. {env} resolves to ENV, so each
 # environment keeps its own sessions, caches and logs (see winslow.conf.load).
 STATE_DIR = ".winslow/{env}/state"

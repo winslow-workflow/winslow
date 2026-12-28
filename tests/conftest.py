@@ -18,6 +18,13 @@ def isolated_state_dir(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_state_write_retries(monkeypatch):
+    """Drop a failed state write at once. A test that fails a write on purpose
+    otherwise waits the retry delays of a deployment."""
+    monkeypatch.setattr(settings, "STATE_WRITE_RETRY_DELAYS", ())
+
+
+@pytest.fixture(autouse=True)
 def fresh_review_caches(monkeypatch):
     """Start each test with empty review caches. They live for the process,
     and the tests share identity keys and fingerprints."""

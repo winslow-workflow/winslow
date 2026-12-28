@@ -30,7 +30,7 @@ from winslow.exceptions import (
     SerializationError,
 )
 from winslow.logger import LOGGER
-from winslow.model import StatusSnapshot
+from winslow.model import StatusSnapshot, stored_outcomes
 from winslow.conf import settings
 from winslow.task.status import PASSING_STATUSES, SNAPSHOT_STATUSES, TaskStatus
 
@@ -84,8 +84,8 @@ def belongs_to_env(manifest, env):
 @dataclass(frozen=True)
 class BatchRecord:
     """One batch of one session, with what an audit needs: the action, the
-    option snapshot, and the task roster. closed_status is None while the
-    batch runs."""
+    option snapshot, the task roster, and the outcome of each task.
+    closed_status is None while the batch runs."""
 
     batch_uuid: str
     session_id: str
@@ -103,6 +103,10 @@ class BatchRecord:
     user: str | None = None
     credential: str | None = None
     credential_id: str | None = None
+    # The outcomes at the close, {identity key: the fields of TaskOutcome and
+    # the phase timeline} (see stored_outcomes). None while the batch runs,
+    # and for a runner that keeps no records.
+    outcomes: dict | None = None
 
     @property
     def task_count(self):
@@ -394,6 +398,9 @@ class SessionPersistenceSubscriber:
         # {batch uuid: {task key: lines}}, gathered from the log events and
         # written with the close record of the batch.
         self._batch_logs = {}
+        # The read of the record store of one batch. attach sets it to the
+        # read of the runner (see BaseRunner.record_store).
+        self._record_store = lambda batch_uuid: None
         self._queue = queue.Queue()
         self._closed = False
         # Counts the writes the writer thread could not land. flush and close
@@ -452,6 +459,7 @@ class SessionPersistenceSubscriber:
     def attach(self, workflow):
         """Wire each handler onto its session event (see WorkflowScreen.connect
         for the same pattern on the UI side)."""
+        self._record_store = workflow.runner.record_store
         for event, handler in self._subscriptions():
             workflow.subscribe(event, handler)
 
@@ -506,9 +514,16 @@ class SessionPersistenceSubscriber:
         )
         lines.append(event.line)
 
+    def _outcomes(self, batch_uuid):
+        """The outcomes of the batch as plain values (see BatchRecord.outcomes)."""
+        store = self._record_store(batch_uuid)
+        return None if store is None else stored_outcomes(store)
+
     def on_batch_completed(self, event):
         """Queue the close record behind the snapshots of the batch. Queue
-        order guarantees that a closed record implies durable outcomes."""
+        order guarantees that a closed record implies durable outcomes. The
+        callback reads the outcomes now, on the thread that completed the
+        batch, so the record holds the outcomes of the close."""
         if self._closed:
             return
         info = event.info
@@ -516,6 +531,7 @@ class SessionPersistenceSubscriber:
             self._batch_record(info),
             closed_status=info.status,
             completed_at=info.completed_at,
+            outcomes=self._outcomes(info.uuid),
         )
         self._queue.put(_BatchClose(closed, self._batch_logs.pop(info.uuid, None)))
 
@@ -525,15 +541,34 @@ class SessionPersistenceSubscriber:
             try:
                 if entry is _STOP:
                     return
-                if isinstance(entry, _BatchClose):
-                    self._save_batch_close(entry)
-                else:
-                    self._state_store.save_status_snapshot(self.session_id, entry)
+                self._store_with_retries(entry)
             except Exception:
                 self._write_failures += 1
                 LOGGER.error(f"Could not store {entry}", exc_info=True)
             finally:
                 self._queue.task_done()
+
+    def _store(self, entry):
+        if isinstance(entry, _BatchClose):
+            self._save_batch_close(entry)
+        else:
+            self._state_store.save_status_snapshot(self.session_id, entry)
+
+    def _store_with_retries(self, entry):
+        """Store the entry. A failed write runs again after each delay of
+        STATE_WRITE_RETRY_DELAYS, so a short outage of the store drops no
+        write. The queue waits during the retries, which keeps the write
+        order. The last failure raises."""
+        for delay in settings.STATE_WRITE_RETRY_DELAYS:
+            try:
+                return self._store(entry)
+            except Exception as exc:
+                LOGGER.warning(
+                    f"Could not store {entry} ({type(exc).__name__}: {exc}) - "
+                    f"the next attempt is in {delay}s."
+                )
+                time.sleep(delay)
+        self._store(entry)
 
     def _save_batch_close(self, entry):
         self._state_store.save_batch(entry.record)
@@ -552,12 +587,18 @@ class SessionPersistenceSubscriber:
                 f"snapshots are incomplete, so a restore can re-run tasks."
             )
 
-    def flush(self):
-        """Block until every queued write has landed on the store. The close
-        of a batch flushes, so a closed record implies durable snapshots."""
-        if not self._closed:
-            self._queue.join()
-            self._report_dropped_writes()
+    def flush(self, timeout=None):
+        """Block until every queued write has landed on the store, for timeout
+        seconds at most. Return True when the queue is empty. The shutdown of
+        a serve process flushes each session (see Orchestrator._handle_serve)."""
+        if self._closed:
+            return True
+        with self._queue.all_tasks_done:
+            landed = self._queue.all_tasks_done.wait_for(
+                lambda: not self._queue.unfinished_tasks, timeout
+            )
+        self._report_dropped_writes()
+        return landed
 
     def close(self):
         """Flush and stop the writer thread. The session end calls this

@@ -75,6 +75,7 @@ The values:
 | `SERVICE_NAME` | `"winslow"` | the name of the deployment, in the MCP server name and the headers |
 | `ENV_COLORS` | [the color table](serve.md#the-environment-color) | the header color per environment name |
 | `STATE_DIR`, `CACHE_DIR`, `LOG_DIR`, `REVIEWS_DIR` | `.winslow/{env}/state`, `.winslow/{env}/cache`, `.winslow/{env}/logs`, `.winslow/{env}/reviews` | the directories, relative to the working directory. `{env}` resolves to `ENV`, so each environment keeps its own sessions, caches, logs and reviews |
+| `STATE_WRITE_RETRY_DELAYS` | `(0.5, 2, 8, 30)` | the waits in seconds before each new attempt of a failed state write (see [Sessions](sessions.md#the-records)) |
 | `LOG_FORMAT`, `LOG_DATEFMT`, `LOG_UTC` | the timestamped format, UTC | the console and session log lines |
 | `LOG_JSON` | `False` | one JSON object per record on stdout (see [Logs](serve.md#logs)) |
 | `TASK_LOG_BUFFER_SIZE`, `EXECUTION_RECORD_LOG_BUFFER_SIZE` | `1000` | the lines kept per task and per record |

@@ -3,9 +3,12 @@ sweep, the origin filter of the persistence subscriber, and the session-ended
 dispatch after the durable writes. Dispatch order is undefined by design: a
 test that needs determinism publishes its events one by one."""
 
+import threading
+
 import pytest
 
 from winslow.bus import SessionBus
+from winslow.conf import settings
 from winslow.constants import Mode
 from winslow.events import (
     ExecutionStatusEvent,
@@ -133,3 +136,40 @@ def test_session_ended_reaches_a_subscriber_after_the_archive(
     session.end()
 
     assert ended == [(session.session_id, [])]
+
+
+def test_a_failed_state_write_runs_again(state_store, monkeypatch):
+    monkeypatch.setattr(settings, "STATE_WRITE_RETRY_DELAYS", (0, 0))
+    save = state_store.save_status_snapshot
+    attempts = []
+
+    def flaky(session_id, entry):
+        attempts.append(entry.key)
+        if len(attempts) < 3:
+            raise OSError("store is away")
+        save(session_id, entry)
+
+    monkeypatch.setattr(state_store, "save_status_snapshot", flaky)
+    adapter = SessionPersistenceSubscriber(state_store, "sess-retry")
+    try:
+        adapter.on_task_status(TaskStatusEvent(key="k", status=TaskStatus.COMPLETED))
+        assert adapter.flush(timeout=5) is True
+        assert attempts == ["k", "k", "k"]
+        assert set(state_store.load_status_snapshots("sess-retry")) == {"k"}
+    finally:
+        adapter.close()
+
+
+def test_a_flush_gives_up_at_its_timeout(state_store, monkeypatch):
+    release = threading.Event()
+    monkeypatch.setattr(
+        state_store, "save_status_snapshot", lambda *args: release.wait(5)
+    )
+    adapter = SessionPersistenceSubscriber(state_store, "sess-slow")
+    try:
+        adapter.on_task_status(TaskStatusEvent(key="k", status=TaskStatus.COMPLETED))
+        assert adapter.flush(timeout=0.05) is False
+        release.set()
+        assert adapter.flush(timeout=5) is True
+    finally:
+        adapter.close()

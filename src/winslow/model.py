@@ -494,6 +494,31 @@ class TaskOutcome:
         )
 
 
+def task_outcomes(store):
+    """{identity key: TaskOutcome} of one execution record store."""
+    return {
+        key: TaskOutcome.from_record(status, store.get_record(key))
+        for key, status in store.items()
+    }
+
+
+def stored_outcomes(store):
+    """{identity key: the outcome as plain values} of one execution record
+    store, for the batch record (see BatchRecord.outcomes): the fields of
+    TaskOutcome, plus the phase timeline of the task under phases, one item
+    per PhaseInfo in execution order."""
+    return {
+        key: {
+            **asdict(TaskOutcome.from_record(status, store.get_record(key))),
+            "phases": [
+                asdict(PhaseInfo.from_span(span))
+                for span in store.get_record(key).phases
+            ],
+        }
+        for key, status in store.items()
+    }
+
+
 @dataclass(frozen=True)
 class BatchOutcome:
     """One batch of the history, with the per-task outcomes of its record
@@ -530,14 +555,7 @@ class BatchOutcome:
             user=batch.user,
             credential=batch.credential,
             credential_id=batch.credential_id,
-            tasks=(
-                {
-                    key: TaskOutcome.from_record(status, store.get_record(key))
-                    for key, status in store.items()
-                }
-                if store is not None
-                else {}
-            ),
+            tasks=task_outcomes(store) if store is not None else {},
         )
 
 

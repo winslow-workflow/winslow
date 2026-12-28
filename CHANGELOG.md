@@ -6,6 +6,23 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and Winslow follows [Semantic Versioning](https://semver.org/) (pre-1.0: minor
 versions may include breaking changes).
 
+## [Unreleased]
+
+### Added
+
+- `BatchRecord` has `outcomes`: the close of a batch stores the outcome of each task with the record, keyed
+  by the task identity key, with the fields of `TaskOutcome` and the phase timeline of the task under
+  `phases`. Every state store receives it through `save_batch`, so a database backend keeps the task
+  statuses of each batch.
+
+### Fixed
+
+- A serve process that stops lands the queued state writes of every session before it exits. Before, the
+  last task snapshots and the close record of a batch could stay on the queue of the writer thread, and a
+  restore ran those tasks again.
+- A state write that fails runs again after each wait of the new setting `STATE_WRITE_RETRY_DELAYS`,
+  `(0.5, 2, 8, 30)` by default. Before, the first failure dropped the write.
+
 ## [0.15.0] — 2026-12-27
 
 ### Added

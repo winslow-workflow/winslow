@@ -33,6 +33,9 @@ MCP_WAIT_LIMIT = 240
 AUTH_MAX_CONNECTION = 3600
 AUTH_OPEN = False
 
+# The waits in seconds before each new attempt of a failed state write.
+STATE_WRITE_RETRY_DELAYS = (0.5, 2, 8, 30)
+
 # The files of the two file stores and the directories, relative to the CWD.
 # {env} in a directory resolves to ENV.
 AUTH_POLICY_FILE = ".winslow/policy.toml"

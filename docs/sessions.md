@@ -95,7 +95,10 @@ One directory per session, written through the state store:
   same session id inherits them.
 - **Batch records**: one directory per batch with a `record.json` written on submit and stamped at
   the close, the batch options it ran under, the roster of task keys, and one log file per task
-  captured at the close.
+  captured at the close. The close also writes the outcome of each task under `outcomes`, keyed by
+  the task identity key: the status, the start time, the duration, the last log line, and the message
+  and the context of a signal. Each outcome lists the phases of the task under `phases`, in execution
+  order, each with its name, its start, its end and its duration.
 
 ```
 .winslow/local/state/
@@ -111,6 +114,11 @@ One directory per session, written through the state store:
 └── error/
     └── etl-20260817T173045-5e6f7a8b/...
 ```
+
+The task snapshots and the close of a batch travel through one writer per session, in order. A write
+that fails runs again after each wait of `STATE_WRITE_RETRY_DELAYS`, so a short outage of the store
+keeps every record. A serve process that stops lands the queued writes of every session before it
+exits.
 
 Writes are strict JSON and publish atomically. A file that fails to read counts as missing, so a
 damaged directory restores as a cold start.
