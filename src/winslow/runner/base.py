@@ -369,44 +369,30 @@ class BaseRunner(_Base):
         # without a probe (see SessionPersistenceSubscriber).
         self.store.set(task, status, origin=origin)
 
-    def seed_interrupted_batches(self, records):
-        """Each record that a dead process left open becomes an INTERRUPTED
-        batch in history. The close stamp stops a second restore from seeding
-        it again (see Workflow.seed_from_state)."""
+    def seed_batches(self, records):
+        """Fill the history from the stored records (see Workflow.seed_from_state).
+        A record that a dead process left open becomes INTERRUPTED. The close
+        stamp keeps that status for the next restore."""
         for record in records:
-            created_at = datetime.fromtimestamp(record.created_at)
-            options = record.execution_options
-            batch = ExecutionBatch(
-                uuid=record.batch_uuid,
-                action=ExecutionAction[record.action],
-                created_at=created_at,
-                task_count=record.task_count,
-                status=ExecutionStatus.INTERRUPTED,
-                user=record.user,
-                credential=record.credential,
-                credential_id=record.credential_id,
-                # The stored snapshot restores the flag pills of the history
-                # card, which reads the context fields.
-                execution_context=(
-                    TaskExecutionContext(batch_uuid=record.batch_uuid, **options)
-                    if options is not None
-                    else None
-                ),
-                # The death time of the process is not known, so the batch
-                # closes on its open stamp. completed_at must not stay None:
-                # that marks a batch as active (see active_batches).
-                completed_at=created_at,
-            )
-            self._execution_batches_map[batch.uuid] = batch
-            self._register_seeded_batch(batch)
-            try:
-                self.workflow.persistence_listener.save_batch(
-                    replace(
-                        record,
-                        closed_status=ExecutionStatus.INTERRUPTED.name,
-                        completed_at=record.created_at,
-                    )
+            closed = (
+                record
+                if record.closed_status is not None
+                else replace(
+                    record,
+                    closed_status=ExecutionStatus.INTERRUPTED.name,
+                    # The death time of the process is not known, so the batch
+                    # closes on its open stamp. completed_at must not stay None:
+                    # that marks a batch as active (see active_batches).
+                    completed_at=record.created_at,
                 )
+            )
+            batch = self._stored_batch(closed)
+            self._execution_batches_map[batch.uuid] = batch
+            self._register_seeded_batch(batch, closed)
+            if closed is record:
+                continue
+            try:
+                self.workflow.persistence_listener.save_batch(closed)
             except Exception:
                 # A lost close stamp only re-seeds the batch on the next
                 # restore. A raise here ends the restore itself.
@@ -416,7 +402,33 @@ class BaseRunner(_Base):
                     exc_info=True,
                 )
 
-    def _register_seeded_batch(self, batch):
+    @classmethod
+    def _stored_batch(cls, record):
+        """The ExecutionBatch of one closed record."""
+        options = record.execution_options
+        batch = ExecutionBatch(
+            uuid=record.batch_uuid,
+            action=ExecutionAction[record.action],
+            created_at=datetime.fromtimestamp(record.created_at),
+            task_count=record.task_count,
+            status=ExecutionStatus[record.closed_status],
+            user=record.user,
+            credential=record.credential,
+            credential_id=record.credential_id,
+            # The stored snapshot restores the flag pills of the history
+            # card, which reads the context fields.
+            execution_context=(
+                TaskExecutionContext(batch_uuid=record.batch_uuid, **options)
+                if options is not None
+                else None
+            ),
+            completed_at=datetime.fromtimestamp(record.completed_at),
+        )
+        if record.error is not None:
+            batch.record_error(RuntimeError(record.error))
+        return batch
+
+    def _register_seeded_batch(self, batch, record):
         """The interactive runner adds the record store of the batch, which
         the history pane reads. The headless runner keeps no record stores."""
 

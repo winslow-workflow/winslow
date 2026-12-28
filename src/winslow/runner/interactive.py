@@ -1,6 +1,7 @@
 import functools
 import threading
 from contextlib import contextmanager, nullcontext
+from functools import partial
 
 from winslow.cache import peek_phase_cache
 from winslow.cache.recording import recording_cache_reads
@@ -203,12 +204,20 @@ class InteractiveRunner(HeadlessRunner):
             return
         super()._check_task_success(task, batch_uuid, phase)
 
-    def _register_seeded_batch(self, batch):
-        # An empty record store: the tasks of the dead process left no
-        # records, but the history pane reads a store for every batch.
-        self._execution_record_store_map[batch.uuid] = ExecutionRecordStore(
+    def _register_seeded_batch(self, batch, record):
+        # The history pane reads a store for every batch. The store stays empty
+        # for a record without outcomes, such as one a dead process left open.
+        store = ExecutionRecordStore(
             self.workflow.bus, batch.uuid, [], root_dir=self.workflow.root_dir
         )
+        listener = self.workflow.persistence_listener
+        store.seed(
+            record,
+            tasks={task.identity_key: task for task in self.workflow.tasks},
+            load_log=partial(listener.load_batch_log, batch.uuid),
+            load_detail=partial(listener.load_batch_detail, batch.uuid),
+        )
+        self._execution_record_store_map[batch.uuid] = store
 
     def _batch_admitted(self, batch, tasks):
         # The record store publishes on the session bus, so one subscription

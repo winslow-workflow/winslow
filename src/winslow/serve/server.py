@@ -1,7 +1,17 @@
 """The uvicorn server of a serve process (see ServeApp). Requires the [serve] extra."""
 
+import signal
+import threading
+
 import uvicorn
 from uvicorn.config import STARTUP_FAILURE
+
+
+def _exit_on_sigterm(signum, frame):
+    """End the process through SystemExit, so the finally blocks of the caller
+    run. A second SIGTERM must not interrupt that cleanup."""
+    signal.signal(signal.SIGTERM, signal.SIG_IGN)
+    raise SystemExit(128 + signum)
 
 
 class HttpServer(uvicorn.Server):
@@ -15,6 +25,12 @@ class HttpServer(uvicorn.Server):
         self.serve_app = serve_app
 
     def run(self, sockets=None):
+        # uvicorn restores this handler after its shutdown and raises the
+        # captured SIGTERM again. The default handler kills the process before
+        # the drain and the flush (see Orchestrator._handle_serve). Python
+        # accepts a handler on the main thread only.
+        if threading.current_thread() is threading.main_thread():
+            signal.signal(signal.SIGTERM, _exit_on_sigterm)
         try:
             super().run(sockets)
         except KeyboardInterrupt:

@@ -36,7 +36,6 @@ from winslow.model import (
     EnvInfo,
     HostStats,
     ManifestInfo,
-    RecordDetail,
     SessionLogEvent,
     SessionParams,
     SessionInfo,
@@ -350,7 +349,7 @@ class LocalSessionClient(SessionClient):
             raise RequestError(exc.args[0]) from None
 
     def record_detail(self, batch_uuid, task_key):
-        return RecordDetail.from_record(self._record(batch_uuid, task_key))
+        return self._record(batch_uuid, task_key).detail()
 
     def history(self, limit=None, before=None):
         # None arrives from an omitted wire field. The default lives here.

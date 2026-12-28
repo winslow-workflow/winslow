@@ -484,14 +484,14 @@ class Workflow(_ConfigBase):
 
     def seed_from_state(self):
         """Feed the persisted state of the session onto the store: the
-        snapshots replay as statuses, and the open batch records register as
-        INTERRUPTED. Call this after the eligibility pass: that pass
+        snapshots replay as statuses, and the batch records fill the history.
+        Call this after the eligibility pass: that pass
         overwrites earlier status writes."""
         listener = self.persistence_listener
         if listener is None:
             return
         self._seed_task_statuses(listener.initial_state)
-        self.runner.seed_interrupted_batches(listener.load_open_batches())
+        self.runner.seed_batches(listener.load_batches())
 
     def _seed_task_statuses(self, snapshots):
         """Replay the last terminal status of each task that the eligibility

@@ -3,7 +3,10 @@ sweep, the origin filter of the persistence subscriber, and the session-ended
 dispatch after the durable writes. Dispatch order is undefined by design: a
 test that needs determinism publishes its events one by one."""
 
+import logging
 import threading
+import time
+from types import SimpleNamespace
 
 import pytest
 
@@ -17,6 +20,7 @@ from winslow.events import (
     TaskStatusEvent,
 )
 from winslow.exceptions import RegistrationError
+from winslow.orchestrator import Orchestrator
 from winslow.session import Session
 from winslow.state import SessionPersistenceSubscriber
 from winslow.task.status import TaskStatus
@@ -222,3 +226,43 @@ def test_a_flush_gives_up_at_its_timeout(state_store, monkeypatch):
         assert adapter.flush(timeout=5) is True
     finally:
         adapter.close()
+
+
+def test_the_shutdown_lands_the_queued_writes_of_every_session(
+    state_store, monkeypatch
+):
+    save = state_store.save_status_snapshot
+
+    def slow(session_id, entry):
+        time.sleep(0.05)
+        save(session_id, entry)
+
+    monkeypatch.setattr(state_store, "save_status_snapshot", slow)
+    adapters = {
+        session_id: SessionPersistenceSubscriber(state_store, session_id)
+        for session_id in ("sess-a", "sess-b")
+    }
+    sessions = [
+        SimpleNamespace(
+            session_id=session_id,
+            workflow=SimpleNamespace(persistence_listener=adapter),
+        )
+        for session_id, adapter in adapters.items()
+    ]
+    try:
+        for adapter in adapters.values():
+            for key in ("k1", "k2"):
+                adapter.on_task_status(
+                    TaskStatusEvent(key=key, status=TaskStatus.COMPLETED)
+                )
+        Orchestrator._flush_state(
+            SimpleNamespace(logger=logging.getLogger(__name__)),
+            SimpleNamespace(sessions=lambda: sessions),
+        )
+        assert {
+            session_id: set(state_store.load_status_snapshots(session_id))
+            for session_id in adapters
+        } == {"sess-a": {"k1", "k2"}, "sess-b": {"k1", "k2"}}
+    finally:
+        for adapter in adapters.values():
+            adapter.close()

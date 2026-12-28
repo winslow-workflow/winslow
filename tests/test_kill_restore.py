@@ -16,7 +16,7 @@ from winslow.session import Session
 from winslow.state import FileStateStore
 from winslow.task.status import TaskStatus as S
 
-from harness import build_workflow, by_name
+from harness import open_batches, build_workflow, by_name
 
 KILL_TARGET = Path(__file__).parent / "kill_target.py"
 
@@ -81,7 +81,7 @@ def test_a_killed_session_restores_in_a_fresh_process(e2e_repo, tmp_path):
         if batch.status is ExecutionStatus.INTERRUPTED
     ]
     assert len(interrupted) == 1
-    assert store.load_open_batches(session_id) == []
+    assert open_batches(store, session_id) == []
     # The manifest survived the death and stayed open until this restore.
     (manifest,) = store.list_open_manifests()
     assert manifest.session_id == session_id

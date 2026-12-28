@@ -48,6 +48,7 @@ from winslow.cache.listener import CacheListener
 from winslow.cache.recording import (
     CacheReadRecorder,
     recording_cache_reads,
+    render_entry,
     render_value,
     resolve_snapshot_cap,
 )

@@ -1,3 +1,4 @@
+from winslow.protection import MASKED, is_protected
 from winslow.util import safe_repr
 from winslow.cache import phase_cache
 
@@ -111,8 +112,8 @@ NOT_MATERIALIZED = "Not materialized"
 def snapshot_transients(task, materialized):
     """A snapshot of the transient properties of a task for one execution
     phase, as safe strings. A property that is in the phase cache maps to
-    its trimmed value. Every other declared property maps to the
-    NOT_MATERIALIZED sentinel.
+    its trimmed value, or to MASKED if it is protected. Every other declared
+    property maps to the NOT_MATERIALIZED sentinel.
 
     Example: the task declares remote_etag and payload_size, and the phase
     accessed only remote_etag:
@@ -123,9 +124,10 @@ def snapshot_transients(task, materialized):
         #     "payload_size": "Not materialized",
         # }
     """
-    return {
-        name: safe_repr(materialized[name])
-        if name in materialized
-        else NOT_MATERIALIZED
-        for name in declared_transient_properties(type(task))
-    }
+
+    def display(name):
+        if name not in materialized:
+            return NOT_MATERIALIZED
+        return MASKED if is_protected(task, name) else safe_repr(materialized[name])
+
+    return {name: display(name) for name in declared_transient_properties(type(task))}

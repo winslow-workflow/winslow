@@ -97,6 +97,9 @@ function visible(row: RecordRowView): boolean {
 }
 
 const shownRows = computed(() => rows.value.filter(visible))
+const filtering = computed(() => props.filterKeys !== null || props.statusFilter !== null || props.hideCompleted)
+// A batch without rows matches no filter, so it shows while no filter is set.
+const shown = computed(() => (rows.value.length ? shownRows.value.length > 0 : !filtering.value))
 
 const summary = computed(() => {
   const statuses = rows.value.map((row) => row.status)
@@ -127,7 +130,7 @@ function rowClass(row: RecordRowView) {
 </script>
 
 <template>
-  <div v-if="shownRows.length" class="batch-card">
+  <div v-if="shown" class="batch-card">
     <div class="batch-header">
       <span class="fw-semibold">{{ batch.action }}</span>
       <span class="text-secondary">{{ formatClock(batch.created_at) }}</span>
@@ -154,7 +157,8 @@ function rowClass(row: RecordRowView) {
         </BButton>
       </span>
     </div>
-    <table class="table table-sm table-hover task-table mb-0">
+    <div v-if="!rows.length" class="text-secondary px-3 py-2">No task results were stored for this batch.</div>
+    <table v-else class="table table-sm table-hover task-table mb-0">
       <tbody>
         <tr
           v-for="row in shownRows"

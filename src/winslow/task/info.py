@@ -8,6 +8,7 @@ from dataclasses import replace
 from functools import cached_property, lru_cache
 
 from winslow.model import NOT_EVALUATED, SourceNode
+from winslow.protection import MASKED, is_protected
 from winslow.util import safe_repr
 
 # The types that Pretty renders directly. Any other value becomes a safe
@@ -247,10 +248,19 @@ def _classify_members(task):
     return class_attrs, properties, cached
 
 
+def _attribute_value(task, name, value):
+    """The display value of a plain attribute. An override of a protected
+    member, or the stored value of a cached_property, can be one."""
+    return MASKED if is_protected(task, name) else safe_repr(value)
+
+
 def _descriptor_value(task, name, evaluate):
     """The display value of a property or a cached property. A cold descriptor
     is evaluated only on request: an automatic capture must never run a
-    getter, because a materialization outside the task flow changes behavior."""
+    getter, because a materialization outside the task flow changes behavior.
+    The getter of a protected member does not run at all."""
+    if is_protected(task, name):
+        return MASKED
     if name in vars(task):
         return safe_repr(vars(task)[name], _VALUE_LIMIT)
     if evaluate:
@@ -284,7 +294,7 @@ def _attribute_sections(task, root_dir=None, evaluate=False):
             "Class Attributes",
             ("Source", "Name", "Value"),
             tuple(
-                (label(klass), n, safe_repr(v))
+                (label(klass), n, _attribute_value(task, n, v))
                 for n, (klass, v) in sorted(class_attrs.items(), key=by_source_name)
             ),
         )
@@ -304,7 +314,7 @@ def _attribute_sections(task, root_dir=None, evaluate=False):
             "Instance Attributes",
             ("Name", "Value"),
             tuple(
-                (n, safe_repr(v))
+                (n, _attribute_value(task, n, v))
                 for n, v in sorted(vars(task).items())
                 if not n.startswith("_") and n != "workflow_config"
             ),

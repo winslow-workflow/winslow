@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from winslow.conf import settings
 from winslow.cache.base import BaseCache, DisplayStyle, declared_entries
 from winslow.model import CacheReadSnapshot, SnapshotEncoding
+from winslow.protection import MASKED, is_protected
 from winslow.cache.storage import StorageRecord
 
 
@@ -116,11 +117,8 @@ def _wrap(stamp, recorder):
 
 def _render_read(key, cache, record):
     scope, cache_name, entry_name = key
-    display_style = declared_entries(type(cache))[entry_name].display_style
     try:
-        rendered, summary, encoding = render_value(
-            record.value, resolve_snapshot_cap(type(cache)), display_style
-        )
+        rendered, summary, encoding = render_entry(cache, entry_name, record.value)
     except Exception as exc:
         # The sweep runs in the runner's cleanup path: one bad value must
         # degrade one snapshot, never the phase.
@@ -140,6 +138,15 @@ def _render_read(key, cache, record):
         summary=summary,
         encoding=encoding,
     )
+
+
+def render_entry(cache, entry_name, value):
+    """The value of one cache entry as (rendered, summary, encoding). A
+    protected entry renders as MASKED, and its display_style does not run."""
+    if is_protected(cache, entry_name):
+        return MASKED, None, SnapshotEncoding.TEXT
+    display_style = declared_entries(type(cache))[entry_name].display_style
+    return render_value(value, resolve_snapshot_cap(type(cache)), display_style)
 
 
 # The builtin containers render at least one byte per element, so a length

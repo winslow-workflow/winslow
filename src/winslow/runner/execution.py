@@ -1,5 +1,6 @@
 import collections
 import threading
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime
@@ -93,6 +94,20 @@ class PhaseSpan:
         if self.completed_at:
             return (self.completed_at - self.started_at).total_seconds()
         return None
+
+    @classmethod
+    def from_stored(cls, span):
+        """The span of one stored phase (see winslow.model.stored_outcomes)."""
+        completed_at = span["completed_at"]
+        return cls(
+            phase=ExecutionPhase(span["phase"]),
+            started_at=datetime.fromtimestamp(span["started_at"]),
+            completed_at=(
+                datetime.fromtimestamp(completed_at)
+                if completed_at is not None
+                else None
+            ),
+        )
 
 
 class StatusNote(NamedTuple):
@@ -203,9 +218,44 @@ class ExecutionRecord:
         with self._log_lock:
             return list(self.logs)[-limit:]
 
+    def detail(self):
+        """The RecordDetail of this record."""
+        # A lazy import: winslow.model builds on this module.
+        from winslow.model import RecordDetail
+
+        return RecordDetail.from_record(self)
+
     def notify_display_log(self, line: str):
         if self.store:
             self.store.emit_log_appended(self.info.key, line)
+
+
+@dataclass(eq=False)
+class StoredRecord(ExecutionRecord):
+    """A record that a restore built from the state store. The log lines and
+    the task detail stay in the store until a reader asks for them."""
+
+    stored_last_log: str = ""
+    load_log: Callable[[], list] = list
+    # Returns the stored detail as plain values, or None when the batch has none.
+    load_detail: Callable[[], dict | None] = lambda: None
+    # Returns the source tree of the current task class, or None.
+    load_source: Callable[[], object] = lambda: None
+
+    @property
+    def last_log(self) -> str:
+        return self.stored_last_log
+
+    def log_tail(self, limit):
+        return self.load_log()[-limit:]
+
+    def detail(self):
+        from winslow.model import RecordDetail
+
+        stored = self.load_detail()
+        if stored is None:
+            return super().detail()
+        return RecordDetail.from_stored(stored, self.load_source())
 
 
 @dataclass

@@ -164,6 +164,30 @@ produced.
 For a value that outlives one execution pass - shared reference data, an expensive lookup that many tasks
 read - declare a [cache](caching.md) instead.
 
+## Protect a secret value
+
+`@protected` hides the value of a member. The task reads the real value, and the UI, the served reads and the
+stored history show `*****`:
+
+```python
+from winslow import Task, protected
+
+
+class PublishCatalog(Task):
+    @protected
+    @property
+    def api_headers(self):
+        return {"Authorization": f"Token {read_token()}"}
+
+    def run(self):
+        publish(headers=self.api_headers)
+```
+
+The decorator applies to a `property`, a `cached_property`, a `transient_property` and a
+[cache entry](caching.md#declare-a-cache). A subclass that overrides the member keeps the protection. The log
+of a task shows what the task writes to it, so keep a protected value out of the log messages. A cache with
+file storage writes the real value to its file, so keep a protected entry in memory.
+
 ## Name the agent of a task
 
 `agent_name` names the agent that does the work of a task. A `{parameter}` placeholder takes the value of that

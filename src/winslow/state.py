@@ -5,7 +5,6 @@ backend, and a deployment names another with the STATE_STORE setting (see
 winslow.conf).
 """
 
-import collections
 import json
 import os
 import queue
@@ -21,7 +20,6 @@ from pathlib import Path
 from winslow.events import (
     BatchCompletedEvent,
     BatchCreatedEvent,
-    LogLineEvent,
     Origin,
     TaskStatusEvent,
 )
@@ -30,7 +28,7 @@ from winslow.exceptions import (
     SerializationError,
 )
 from winslow.logger import LOGGER
-from winslow.model import StatusSnapshot, stored_outcomes
+from winslow.model import StatusSnapshot, stored_details, stored_logs, stored_outcomes
 from winslow.conf import settings
 from winslow.task.status import PASSING_STATUSES, SNAPSHOT_STATUSES, TaskStatus
 
@@ -103,6 +101,8 @@ class BatchRecord:
     user: str | None = None
     credential: str | None = None
     credential_id: str | None = None
+    # The message of the framework error that aborted the batch, or None.
+    error: str | None = None
     # The outcomes at the close, {identity key: the fields of TaskOutcome and
     # the phase timeline} (see stored_outcomes). None while the batch runs,
     # and for a runner that keeps no records.
@@ -162,14 +162,30 @@ class StateStore:
         by saving it again."""
         raise NotImplementedError
 
-    def load_open_batches(self, session_id):
-        """Return the records of the session with no closed_status, sorted by
-        created_at. Restore marks these INTERRUPTED."""
+    def load_batches(self, session_id):
+        """Return every BatchRecord of the session, sorted by created_at.
+        Restore fills the history from them, and marks a record with no
+        closed_status INTERRUPTED."""
         raise NotImplementedError
 
     def save_batch_logs(self, session_id, batch_uuid, logs_by_key):
         """Store the captured log lines of one batch, a list of lines per
         task identity key."""
+        raise NotImplementedError
+
+    def load_batch_log(self, session_id, batch_uuid, task_key):
+        """Return the stored log lines of one task in one batch, or an empty
+        list. A session that ended still answers: a client can have it open."""
+        raise NotImplementedError
+
+    def save_batch_details(self, session_id, batch_uuid, details_by_key):
+        """Store the task details of one batch, a dict of JSON values per task
+        identity key (see winslow.model.stored_details)."""
+        raise NotImplementedError
+
+    def load_batch_detail(self, session_id, batch_uuid, task_key):
+        """Return the stored detail of one task in one batch, or None. A session
+        that ended still answers, as in load_batch_log."""
         raise NotImplementedError
 
 
@@ -337,7 +353,7 @@ class FileStateStore(StateStore):
         path = self._batch_dir(record.session_id, record.batch_uuid) / "record.json"
         self._write_text(path, self._encode(record))
 
-    def load_open_batches(self, session_id):
+    def load_batches(self, session_id):
         directory = self._session_dir(session_id) / "batches"
         if not directory.is_dir():
             return []
@@ -347,7 +363,7 @@ class FileStateStore(StateStore):
             if batch_dir.is_dir()
         )
         return sorted(
-            (r for r in records if r is not None and r.closed_status is None),
+            (record for record in records if record is not None),
             key=lambda record: record.created_at,
         )
 
@@ -356,6 +372,35 @@ class FileStateStore(StateStore):
         for key, lines in logs_by_key.items():
             _validate_path_component("task identity key", key)
             self._write_text(directory / f"{key}.log", "\n".join(lines) + "\n")
+
+    def load_batch_log(self, session_id, batch_uuid, task_key):
+        text = self._read_batch_file(session_id, batch_uuid, "logs", task_key, ".log")
+        return text.splitlines() if text is not None else []
+
+    def save_batch_details(self, session_id, batch_uuid, details_by_key):
+        directory = self._batch_dir(session_id, batch_uuid) / "details"
+        for key, detail in details_by_key.items():
+            _validate_path_component("task identity key", key)
+            self._write_text(directory / f"{key}.json", json.dumps(detail))
+
+    def load_batch_detail(self, session_id, batch_uuid, task_key):
+        text = self._read_batch_file(
+            session_id, batch_uuid, "details", task_key, ".json"
+        )
+        return json.loads(text) if text is not None else None
+
+    def _read_batch_file(self, session_id, batch_uuid, folder, task_key, suffix):
+        """The text of one file of a batch, or None. The end of the session
+        moves its directory to an archive, so the read looks there too."""
+        _validate_path_component("task identity key", task_key)
+        relative = self._batch_dir(session_id, batch_uuid).relative_to(
+            self.open_directory
+        )
+        for base in (self.open_directory, self.ended_directory, self.error_directory):
+            path = base / relative / folder / f"{task_key}{suffix}"
+            if path.is_file():
+                return path.read_text(encoding="utf-8")
+        return None
 
 
 def is_trusted(checked_at, ttl, session_start, now):
@@ -379,7 +424,12 @@ class _BatchClose:
     snapshot of the batch, so a closed record implies durable outcomes."""
 
     record: "BatchRecord"
-    logs: dict | None
+    logs: dict
+    details: dict
+
+    def __str__(self):
+        # The error log of a failed write names the batch, not its content.
+        return f"the close record of batch {self.record.batch_uuid}"
 
 
 class SessionPersistenceSubscriber:
@@ -395,9 +445,6 @@ class SessionPersistenceSubscriber:
         # The snapshots this session wrote, by key. get() reads them over the
         # initial state, so a fresh stamp is visible before its write lands.
         self._written = {}
-        # {batch uuid: {task key: lines}}, gathered from the log events and
-        # written with the close record of the batch.
-        self._batch_logs = {}
         # The read of the record store of one batch. attach sets it to the
         # read of the runner (see BaseRunner.record_store).
         self._record_store = lambda batch_uuid: None
@@ -437,8 +484,16 @@ class SessionPersistenceSubscriber:
     def save_batch_logs(self, batch_uuid, logs):
         self._state_store.save_batch_logs(self.session_id, batch_uuid, logs)
 
-    def load_open_batches(self):
-        return self._state_store.load_open_batches(self.session_id)
+    def load_batches(self):
+        return self._state_store.load_batches(self.session_id)
+
+    def load_batch_log(self, batch_uuid, task_key):
+        return self._state_store.load_batch_log(self.session_id, batch_uuid, task_key)
+
+    def load_batch_detail(self, batch_uuid, task_key):
+        return self._state_store.load_batch_detail(
+            self.session_id, batch_uuid, task_key
+        )
 
     def load_manifest(self):
         return self._state_store.load_manifest(self.session_id)
@@ -457,7 +512,6 @@ class SessionPersistenceSubscriber:
             (TaskStatusEvent, self.on_task_status),
             (BatchCreatedEvent, self.on_batch_created),
             (BatchCompletedEvent, self.on_batch_completed),
-            (LogLineEvent, self.on_log_line),
         )
 
     def attach(self, workflow):
@@ -498,6 +552,7 @@ class SessionPersistenceSubscriber:
             user=info.user,
             credential=info.credential,
             credential_id=info.credential_id,
+            error=info.error,
         )
 
     def on_batch_created(self, event):
@@ -508,36 +563,29 @@ class SessionPersistenceSubscriber:
             return
         self._state_store.save_batch(self._batch_record(event.info))
 
-    def on_log_line(self, event):
-        if self._closed:
-            return
-        logs = self._batch_logs.setdefault(event.batch_uuid, {})
-        lines = logs.setdefault(
-            event.task_key,
-            collections.deque(maxlen=settings.EXECUTION_RECORD_LOG_BUFFER_SIZE),
-        )
-        lines.append(event.line)
-
-    def _outcomes(self, batch_uuid):
-        """The outcomes of the batch as plain values (see BatchRecord.outcomes)."""
-        store = self._record_store(batch_uuid)
-        return None if store is None else stored_outcomes(store)
-
     def on_batch_completed(self, event):
         """Queue the close record behind the snapshots of the batch. Queue
         order guarantees that a closed record implies durable outcomes. The
-        callback reads the outcomes now, on the thread that completed the
-        batch, so the record holds the outcomes of the close."""
+        callback reads the record store now, on the thread that completed the
+        batch, so the record holds the state of the close."""
         if self._closed:
             return
         info = event.info
+        # None for a runner that keeps no records.
+        store = self._record_store(info.uuid)
         closed = replace(
             self._batch_record(info),
             closed_status=info.status,
             completed_at=info.completed_at,
-            outcomes=self._outcomes(info.uuid),
+            outcomes=stored_outcomes(store) if store is not None else None,
         )
-        self._queue.put(_BatchClose(closed, self._batch_logs.pop(info.uuid, None)))
+        self._queue.put(
+            _BatchClose(
+                closed,
+                logs=stored_logs(store) if store is not None else {},
+                details=stored_details(store) if store is not None else {},
+            )
+        )
 
     def _drain_queue(self):
         while True:
@@ -586,7 +634,13 @@ class SessionPersistenceSubscriber:
             self._state_store.save_batch_logs(
                 self.session_id,
                 entry.record.batch_uuid,
-                {key: list(lines) for key, lines in entry.logs.items()},
+                entry.logs,
+            )
+        if entry.details:
+            self._state_store.save_batch_details(
+                self.session_id,
+                entry.record.batch_uuid,
+                entry.details,
             )
 
     def _report_dropped_writes(self):

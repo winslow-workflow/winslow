@@ -22,9 +22,24 @@ versions may include breaking changes).
   by the task identity key, with the fields of `TaskOutcome` and the phase timeline of the task under
   `phases`. Every state store receives it through `save_batch`, so a database backend keeps the task
   statuses of each batch.
+- A restore fills History with every stored batch of the session: its status, its user, its task outcomes,
+  its phases, its logs and the detail of each task: the attributes, the docs, the transients and the cache
+  reads. The Code tab of a restored task shows the current source. Before, a restart emptied History except for the batches left open.
+- `@protected` hides the value of a property, a `cached_property`, a `transient_property` or a cache entry. The
+  UI, the served reads and the stored history show `*****`, and the task reads the real value.
+- `BatchRecord` has `error`, the message of the framework error that aborted the batch.
+- History shows a message when it has no batch, and on a batch with no stored task results. The web UI hid
+  such a batch before.
+
+### Changed
+
+- `StateStore.load_batches` replaces `load_open_batches` and returns every batch of the session. A custom
+  store also implements `load_batch_log`, `save_batch_details` and `load_batch_detail`.
 
 ### Fixed
 
+- A SIGTERM, the stop signal of Kubernetes, drains the running batches of a serve process before it exits,
+  as Ctrl+C does. Before, the signal ended the process first, so a running batch restored as `INTERRUPTED`.
 - A serve process that stops lands the queued state writes of every session before it exits. Before, the
   last task snapshots and the close record of a batch could stay on the queue of the writer thread, and a
   restore ran those tasks again.

@@ -252,6 +252,8 @@ class StopButton(GuardedButton):
 
 
 class BatchCard(Widget):
+    NO_OUTCOMES = "No task results were stored for this batch."
+
     def __init__(self, view, infos_by_key, *args, **kwargs):
         self.view = view
         self._infos_by_key = infos_by_key
@@ -294,6 +296,8 @@ class BatchCard(Widget):
                     active=view.status in ACTIVE_BATCH_STATUSES,
                 )
 
+        if not view.entries:
+            yield Label(self.NO_OUTCOMES, classes="no-outcomes")
         for key, outcome in view.entries:
             yield RecordRow(
                 batch_uuid=view.uuid,
@@ -366,11 +370,26 @@ class HistoryPane(QuerySearchMixin, Widget):
             return False
         return True
 
+    @property
+    def _filtering(self):
+        return (
+            self._filter_matching is not None
+            or self._status_filter != _STATUS_ALL
+            or self._hide_completed
+        )
+
+    def _card_visible(self, card) -> bool:
+        """A card is shown if one of its rows is. A card without rows matches
+        no filter, so it is shown while no filter is set."""
+        if not card.view.entries:
+            return not self._filtering
+        return any(row.display for row in card.query(RecordRow).results())
+
     def _apply_visibility(self):
         for row in self.query(RecordRow).results():
             row.display = self._row_visible(row)
         for card in self._cards.values():
-            card.display = any(row.display for row in card.query(RecordRow).results())
+            card.display = self._card_visible(card)
 
     @on(Input.Changed, "#record-search")
     def handle_search_changed(self, event):
@@ -419,6 +438,8 @@ class HistoryPane(QuerySearchMixin, Widget):
                     yield Checkbox("placeholder", classes="placeholder", disabled=True)
         with VerticalScroll(id="cards-section"):
             rows = port_read(self, full_history, self.client)
+            if not rows:
+                yield Label("No batches yet.", id="no-batches")
             for row in reversed(rows or ()):
                 yield BatchCard(BatchView.from_history_row(row), self._infos_by_key)
 
@@ -475,6 +496,7 @@ class HistoryPane(QuerySearchMixin, Widget):
         if not scroll.is_attached:
             return
         card = BatchCard(BatchView.from_batch_info(event.info), self._infos_by_key)
+        await scroll.query("#no-batches").remove()
         await scroll.mount(card, before=0)
         if not card.is_attached:
             return
@@ -514,7 +536,7 @@ class HistoryPane(QuerySearchMixin, Widget):
         card = self._cards.get(event.batch_uuid)
         if card:
             card.refresh_title()
-            card.display = any(r.display for r in card.query(RecordRow).results())
+            card.display = self._card_visible(card)
 
     @on(TaskLogUpdated)
     def on_task_log_updated(self, event):

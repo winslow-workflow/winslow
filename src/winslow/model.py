@@ -10,7 +10,7 @@ from_batch. A constructor that needs core machinery imports it inside the
 method, so this module imports nothing from winslow at module level."""
 
 import copy
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Optional
@@ -213,6 +213,23 @@ class TaskInfo:
     @property
     def groups_readable(self):
         return ", ".join(self.groups) if self.groups else None
+
+    @classmethod
+    def from_stored(cls, key, label, index, task=None):
+        """The stub of a task in a stored batch, from the live task when the
+        workflow still has it. The label is the one the batch stored."""
+        if task is not None:
+            return replace(cls.from_task(task), label=label)
+        return cls(
+            key=key,
+            label=label,
+            name=label,
+            is_premier=False,
+            is_terminal=False,
+            is_noop=False,
+            task_class="",
+            index=index,
+        )
 
     @classmethod
     def from_task(
@@ -519,6 +536,29 @@ def stored_outcomes(store):
     }
 
 
+def stored_logs(store):
+    """{identity key: log lines} of one execution record store, for each task
+    that logged. The lines are the ones that a log_tail read returns."""
+    return {
+        record.info.key: record.log_tail(record.logs.maxlen)
+        for record in store.records
+        if record.logs
+    }
+
+
+def stored_details(store):
+    """{identity key: the RecordDetail as plain values} of one execution record
+    store. The source code is left out: it is most of the size, and a restore
+    reads it from the class (see RecordDetail.from_stored)."""
+    details = {
+        record.info.key: RecordDetail.from_record(record) for record in store.records
+    }
+    return {
+        key: asdict(replace(detail, info=replace(detail.info, source=None)))
+        for key, detail in details.items()
+    }
+
+
 @dataclass(frozen=True)
 class BatchOutcome:
     """One batch of the history, with the per-task outcomes of its record
@@ -732,6 +772,15 @@ class PhaseInfo:
         )
 
 
+def _as_tuples(value):
+    """The value with each list as a tuple, at every depth."""
+    return (
+        tuple(_as_tuples(item) for item in value)
+        if isinstance(value, (list, tuple))
+        else value
+    )
+
+
 @dataclass(frozen=True)
 class RecordDetail:
     """The full capture of one execution record: its TaskInfo, its phase
@@ -758,16 +807,52 @@ class RecordDetail:
             },
         )
 
+    @classmethod
+    def from_stored(cls, detail, source):
+        """The detail of a stored record (see stored_details). JSON holds each
+        tuple as a list, so the tuples are built again. The stored form has no
+        source, so the caller gives the tree of the current class, or None."""
+        info = detail["info"]
+        refs = ("dependencies", "premier_dependencies", "terminal_dependencies")
+        plain = ("groups", "attributes", "docs", "transients")
+        return cls(
+            info=TaskInfo(
+                **{
+                    **info,
+                    **{
+                        name: tuple(TaskRef(**ref) for ref in info[name])
+                        for name in refs
+                    },
+                    **{name: _as_tuples(info[name]) for name in plain},
+                    "source": source,
+                }
+            ),
+            phases=tuple(PhaseInfo(**phase) for phase in detail["phases"]),
+            transient_snapshots=detail["transient_snapshots"],
+            cache_snapshots={
+                phase: tuple(
+                    CacheReadSnapshot(
+                        **{**read, "encoding": SnapshotEncoding(read["encoding"])}
+                    )
+                    for read in reads
+                )
+                for phase, reads in detail["cache_snapshots"].items()
+            },
+        )
+
 
 # --- the cache cards and value views -------------------------------------------
 
 
 def _entry_value_preview(cache, entry_name):
     from winslow.cache import StorageRecord
+    from winslow.protection import MASKED, is_protected
     from winslow.util import safe_repr
 
     record = cache.peek(entry_name)
-    return safe_repr(record.value) if isinstance(record, StorageRecord) else None
+    if not isinstance(record, StorageRecord):
+        return None
+    return MASKED if is_protected(cache, entry_name) else safe_repr(record.value)
 
 
 @dataclass(frozen=True)
@@ -865,12 +950,7 @@ class CacheValueView:
 
     @classmethod
     def from_entry(cls, cache, entry_name):
-        from winslow.cache import (
-            MISSING,
-            declared_entries,
-            render_value,
-            resolve_snapshot_cap,
-        )
+        from winslow.cache import MISSING, render_entry
 
         info = next(i for i in cache.inspect() if i.entry_name == entry_name)
         record = cache.peek(entry_name)
@@ -878,10 +958,7 @@ class CacheValueView:
             return cls._unrendered(cache, entry_name, EntryState.COLD, info.error)
         if record is EntryState.COMPUTING:
             return cls._unrendered(cache, entry_name, EntryState.COMPUTING, info.error)
-        display_style = declared_entries(type(cache))[entry_name].display_style
-        rendered, summary, encoding = render_value(
-            record.value, resolve_snapshot_cap(type(cache)), display_style
-        )
+        rendered, summary, encoding = render_entry(cache, entry_name, record.value)
         return cls(
             cache_name=cache.get_name(),
             entry_name=entry_name,

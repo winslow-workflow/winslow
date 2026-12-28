@@ -42,6 +42,8 @@ or an agent uses to read and drive sessions, in process or over the wire (see
 
 ::: winslow.decorators.transient_property
 
+::: winslow.protected
+
 ## Caching
 
 ::: winslow.cache.entry

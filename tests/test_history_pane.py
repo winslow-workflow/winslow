@@ -99,3 +99,28 @@ def test_the_removal_of_the_pane_at_any_step_of_a_card_mount_raises_nothing():
 
     for steps in range(8):
         asyncio.run(run(steps))
+
+
+def test_an_empty_history_and_a_batch_without_outcomes_show_a_message():
+    async def run():
+        app = PaneApp()
+        async with app.run_test() as pilot:
+            await pilot.pause()
+            pane = app.screen.query_one(HistoryPane)
+            assert len(pane.query("#no-batches")) == 1
+
+            info = batch_info("stored")
+            info.tasks = {}
+            pane.post_message(BatchCreated(info))
+            await pilot.pause()
+            card = pane.query_one(BatchCard)
+            assert len(pane.query("#no-batches")) == 0
+            assert len(card.query(".no-outcomes")) == 1
+
+            pane._apply_visibility()
+            assert card.display
+            pane._hide_completed = True
+            pane._apply_visibility()
+            assert not card.display
+
+    asyncio.run(run())

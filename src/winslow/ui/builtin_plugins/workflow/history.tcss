@@ -31,6 +31,7 @@ BatchCard {
     .stop-btn    { min-width: 8; width: 8; height: 3; margin-left: 1; }
 
     RecordRow { margin: 1 0 0 0; }
+    .no-outcomes { color: $text-muted; }
 }
 
 HistoryPane {
@@ -59,4 +60,6 @@ HistoryPane {
         height: 1fr;
         border: round $secondary-lighten-1;
     }
+
+    #no-batches { width: 100%; text-align: center; color: $text-muted; padding: 1; }
 }

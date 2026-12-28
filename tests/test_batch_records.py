@@ -13,7 +13,7 @@ from winslow.runner.execution import ExecutionStatus
 from winslow.session import Session
 from winslow.task.status import TaskStatus as S
 
-from harness import build_workflow, by_name, run_batch, start_gated_batch
+from harness import open_batches, build_workflow, by_name, run_batch, start_gated_batch
 
 
 def persisted_gates(e2e_repo, state_store):
@@ -39,7 +39,7 @@ def test_the_open_record_carries_options_and_roster(e2e_repo, state_store):
     workflow, session = persisted_gates(e2e_repo, state_store)
     gate, batch = start_gated_batch(workflow, by_name(workflow))
 
-    (record,) = state_store.load_open_batches(session.session_id)
+    (record,) = open_batches(state_store, session.session_id)
     assert record.batch_uuid == batch.uuid
     assert record.action == "RUN"
     assert record.execution_options["dry_run"] is False
@@ -51,7 +51,7 @@ def test_the_open_record_carries_options_and_roster(e2e_repo, state_store):
     # The close record rides the writer queue; land it before the read.
     workflow.persistence_listener.flush()
 
-    assert state_store.load_open_batches(session.session_id) == []
+    assert open_batches(state_store, session.session_id) == []
 
 
 def test_the_close_stamps_outcomes_and_dumps_the_logs(
@@ -90,7 +90,7 @@ def test_the_close_record_carries_the_outcome_of_each_task(e2e_repo, state_store
     workflow, session = persisted_gates(e2e_repo, state_store)
     gate, batch = start_gated_batch(workflow, by_name(workflow))
 
-    (open_record,) = state_store.load_open_batches(session.session_id)
+    (open_record,) = open_batches(state_store, session.session_id)
     assert open_record.outcomes is None
 
     gate.set()
@@ -127,7 +127,7 @@ def test_a_stopped_batch_closes_stopped(e2e_repo, state_store):
 
     payload = record_payload(state_store, session, batch)
     assert payload["closed_status"] == "STOPPED"
-    assert state_store.load_open_batches(session.session_id) == []
+    assert open_batches(state_store, session.session_id) == []
 
 
 def test_a_framework_error_closes_the_batch_as_errored(
@@ -173,7 +173,7 @@ def test_a_record_write_failure_does_not_refuse_the_batch(
 
     # The batch ran to its outcomes although no record persisted.
     assert S.COMPLETED in set(workflow.store.values())
-    assert state_store.load_open_batches(session.session_id) == []
+    assert open_batches(state_store, session.session_id) == []
 
 
 def test_batch_records_close_in_both_modes(e2e_repo, state_store, mode):
@@ -183,7 +183,7 @@ def test_batch_records_close_in_both_modes(e2e_repo, state_store, mode):
     workflow.init_state(state_store, origin="test")
     run_batch(workflow)
 
-    assert state_store.load_open_batches(session.session_id) == []
+    assert open_batches(state_store, session.session_id) == []
     batches = state_store.open_directory / session.session_id / "batches"
     (record_dir,) = [d for d in batches.iterdir() if d.is_dir()]
     payload = json.loads((record_dir / "record.json").read_text())

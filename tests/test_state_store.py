@@ -1,10 +1,20 @@
 import json
 
+from dataclasses import asdict
+
 import pytest
 
 from winslow.conf import import_string, settings
 from winslow.exceptions import MisconfigurationError, SerializationError
 from winslow.orchestrator import OrchestratorConfig
+from winslow.model import (
+    CacheReadSnapshot,
+    PhaseInfo,
+    RecordDetail,
+    SnapshotEncoding,
+    TaskInfo,
+    TaskRef,
+)
 from winslow.state import (
     belongs_to_env,
     StateStore,
@@ -17,6 +27,8 @@ from winslow.state import (
 
 SID = "alpha-20260819T100000-aaaa0001"
 OTHER_SID = "beta-20260819T110000-aaaa0002"
+
+from harness import open_batches
 
 
 def build_manifest(session_id=SID, **overrides):
@@ -178,7 +190,7 @@ def test_a_corrupt_batch_record_reads_as_missing(state_store):
     corrupt.parent.mkdir(parents=True)
     corrupt.write_text("{not json")
 
-    assert [r.batch_uuid for r in state_store.load_open_batches(SID)] == ["b1"]
+    assert [r.batch_uuid for r in open_batches(state_store, SID)] == ["b1"]
 
 
 def test_a_failed_write_leaves_no_temp_file(state_store, monkeypatch):
@@ -252,10 +264,10 @@ def test_open_batches_filter_by_close_mark_and_sort(state_store):
     closed = build_batch("b1", created_at=1.0, closed_status="FINISHED")
     state_store.save_batch(closed)
 
-    open_batches = state_store.load_open_batches(SID)
-    assert [record.batch_uuid for record in open_batches] == ["b2"]
-    assert open_batches[0].closed_status is None
-    assert [r.batch_uuid for r in state_store.load_open_batches(OTHER_SID)] == ["b3"]
+    still_open = open_batches(state_store, SID)
+    assert [record.batch_uuid for record in still_open] == ["b2"]
+    assert still_open[0].closed_status is None
+    assert [r.batch_uuid for r in open_batches(state_store, OTHER_SID)] == ["b3"]
 
 
 def test_the_batch_record_carries_the_audit_fields(state_store):
@@ -319,3 +331,52 @@ def test_a_manifest_belongs_to_the_env_it_records():
     assert not belongs_to_env(build_manifest(env="dev"), "prod")
     # A manifest written before the env stamp counts for every env.
     assert belongs_to_env(build_manifest(), "prod")
+
+
+def test_a_batch_log_and_a_detail_read_back_before_and_after_the_archive(state_store):
+    state_store.save_manifest(build_manifest())
+    state_store.save_batch_logs(SID, "b1", {"task-a": ["one", "two"]})
+    assert state_store.load_batch_log(SID, "b1", "task-a") == ["one", "two"]
+    assert state_store.load_batch_log(SID, "b1", "task-b") == []
+
+    state_store.save_batch_details(SID, "b1", {"task-a": {"info": {"key": "task-a"}}})
+
+    state_store.mark_ended(SID)
+    assert state_store.load_batch_log(SID, "b1", "task-a") == ["one", "two"]
+    assert state_store.load_batch_detail(SID, "b1", "task-a") == {
+        "info": {"key": "task-a"}
+    }
+    assert state_store.load_batch_detail(SID, "b1", "task-b") is None
+
+
+def test_a_stored_detail_builds_the_same_record_detail():
+    detail = RecordDetail(
+        info=TaskInfo(
+            key="task-a",
+            label="A",
+            name="a",
+            is_premier=False,
+            is_terminal=False,
+            is_noop=False,
+            task_class="A",
+            index=0,
+            groups=("one",),
+            parameters={"coin": "SOL"},
+            dependencies=(TaskRef("task-b", "B", False, False, False),),
+            attributes=(("Instance Attributes", ("Name", "Value"), (("x", "1"),)),),
+            docs=(("A", "text"),),
+            transients=("price",),
+        ),
+        phases=(PhaseInfo("run", 1.0, 2.0, 1.0),),
+        transient_snapshots={"run": {"price": "42"}},
+        cache_snapshots={
+            "run": (
+                CacheReadSnapshot(
+                    "workflow", "mids", "SOL", 1.0, "{}", None, SnapshotEncoding.JSON
+                ),
+            )
+        },
+    )
+    stored = json.loads(json.dumps(asdict(detail)))
+
+    assert asdict(RecordDetail.from_stored(stored, source=None)) == asdict(detail)

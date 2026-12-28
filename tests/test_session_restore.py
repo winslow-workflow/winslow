@@ -4,16 +4,19 @@ registers the batches that a dead process left open as INTERRUPTED."""
 
 import json
 import time
+from dataclasses import asdict, replace
 
 import pytest
 
+from winslow.client.local import LocalSessionClient
+from winslow.constants import Mode
 from winslow.events import Origin, TaskStatusEvent
 from winslow.runner.execution import ExecutionStatus
 from winslow.session import Session
 from winslow.state import BatchRecord
 from winslow.task.status import PASSING_STATUSES, SNAPSHOT_STATUSES, TaskStatus as S
 
-from harness import build_workflow, by_name, run_batch
+from harness import open_batches, build_workflow, by_name, run_batch
 
 
 def start_session(e2e_repo, state_store, mode, session_id=None):
@@ -150,7 +153,7 @@ def test_open_batches_seed_as_interrupted(e2e_repo, state_store, mode):
     assert batch.completed_at is not None
     assert batch not in second.runner.active_batches
     # The record stamped INTERRUPTED, so a second restore does not seed it.
-    assert state_store.load_open_batches(session.session_id) == []
+    assert open_batches(state_store, session.session_id) == []
 
 
 def test_a_record_written_before_the_credential_fields_loads_with_none(state_store):
@@ -175,7 +178,7 @@ def test_a_record_written_before_the_credential_fields_loads_with_none(state_sto
         del stored[key]
     path.write_text(json.dumps(stored))
 
-    (loaded,) = state_store.load_open_batches("old-session")
+    (loaded,) = open_batches(state_store, "old-session")
     assert (loaded.user, loaded.credential, loaded.credential_id) == (None, None, None)
 
 
@@ -206,7 +209,7 @@ def test_a_record_close_failure_does_not_break_the_restore(e2e_repo, state_store
     assert batch.status is ExecutionStatus.INTERRUPTED
     assert state_store.list_open_manifests()
     # Only the close stamp is lost: the next restore seeds the batch again.
-    (open_record,) = state_store.load_open_batches(session.session_id)
+    (open_record,) = open_batches(state_store, session.session_id)
     assert open_record.batch_uuid == "dead-batch"
 
 
@@ -307,3 +310,80 @@ def test_seeding_writes_nothing_back_to_the_snapshots(e2e_repo, state_store, mod
     assert set(before.values()) and all(
         entry.status in {s.name for s in SNAPSHOT_STATUSES} for entry in before.values()
     )
+
+
+def restored_clients(e2e_repo, state_store, prepare=lambda session: None):
+    """The client of a session that ran one batch, and the client of its restore."""
+    first, session = died_mid_flight(e2e_repo, state_store, Mode.TUI)
+    first.persistence_listener.flush()
+    prepare(session)
+    second, restored = start_session(
+        e2e_repo, state_store, Mode.TUI, session_id=session.session_id
+    )
+    second.seed_from_state()
+    return LocalSessionClient(session), LocalSessionClient(restored)
+
+
+def test_a_restore_brings_back_the_history(e2e_repo, state_store):
+    before, after = restored_clients(e2e_repo, state_store)
+
+    assert before.history()
+    assert after.history() == before.history()
+    (batch,) = after.history()
+    assert after.snapshot().batches[0].tasks == before.snapshot().batches[0].tasks
+    logged = [key for key in batch.tasks if before.log_tail(batch.uuid, key)]
+    assert logged
+    for key in batch.tasks:
+        assert "\n".join(after.log_tail(batch.uuid, key)) == "\n".join(
+            before.log_tail(batch.uuid, key)
+        )
+        # TaskInfo compares by its key, so the test compares the plain values.
+        detail = after.record_detail(batch.uuid, key)
+        assert detail.info.attributes and detail.info.source is not None
+        assert asdict(detail) == asdict(before.record_detail(batch.uuid, key))
+    assert after.apply_filter("alpha", scope="history")
+
+
+def test_a_second_restore_keeps_the_history(e2e_repo, state_store):
+    before, after = restored_clients(e2e_repo, state_store)
+    third, restored = start_session(
+        e2e_repo, state_store, Mode.TUI, session_id=before.session_id
+    )
+    third.seed_from_state()
+    assert LocalSessionClient(restored).history() == before.history()
+
+
+def test_a_restored_batch_keeps_its_error_and_a_task_the_workflow_lost(
+    e2e_repo, state_store
+):
+    def rewrite(session):
+        (record,) = state_store.load_batches(session.session_id)
+        (key, outcome), *_ = record.outcomes.items()
+        state_store.save_batch(
+            replace(
+                record,
+                closed_status="ERRORED",
+                error="the pool broke",
+                tasks={"gone-1": "Gone"},
+                outcomes={"gone-1": outcome},
+            )
+        )
+
+    _, after = restored_clients(e2e_repo, state_store, rewrite)
+    (info,) = after.snapshot().batches
+    assert (info.status, info.error) == ("ERRORED", "the pool broke")
+    assert info.tasks == {"gone-1": "Gone"}
+    assert after.record_detail(info.uuid, "gone-1").info.label == "Gone"
+
+
+def test_a_batch_stored_without_outcomes_restores_with_no_task_rows(
+    e2e_repo, state_store
+):
+    def strip(session):
+        (record,) = state_store.load_batches(session.session_id)
+        state_store.save_batch(replace(record, outcomes=None))
+
+    before, after = restored_clients(e2e_repo, state_store, strip)
+    (batch,) = after.history()
+    assert batch.tasks == {}
+    assert batch.task_count == before.history()[0].task_count

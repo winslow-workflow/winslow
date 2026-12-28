@@ -346,3 +346,12 @@ def scratch_state_store():
         base_directory = Path(tempfile.mkdtemp()) / "state"
 
     return ScratchStateStore(OrchestratorConfig())
+
+
+def open_batches(state_store, session_id):
+    """The stored records of the batches that have no close mark."""
+    return [
+        record
+        for record in state_store.load_batches(session_id)
+        if record.closed_status is None
+    ]

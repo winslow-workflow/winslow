@@ -67,6 +67,8 @@ original id as an ordinary workflow screen, and every action works on it:
 - A task with a success past its trust window shows `STALE`. Its next touch re-verifies it through
   the normal check, so a run batch probes it before it skips the run.
 - A failure shows as it was.
+- History holds every batch of the session, with the outcome, the phases, the log and the detail of each task.
+  The Code tab shows the current source of the task.
 - A batch the dead process left running shows in History as `INTERRUPTED`, with the options it ran
   under. A new batch re-verifies its tasks before any rerun.
 
@@ -98,7 +100,8 @@ One directory per session, written through the state store:
   captured at the close. The close also writes the outcome of each task under `outcomes`, keyed by
   the task identity key: the status, the start time, the duration, the last log line, and the message
   and the context of a signal. Each outcome lists the phases of the task under `phases`, in execution
-  order, each with its name, its start, its end and its duration.
+  order, each with its name, its start, its end and its duration. One file per task under `details`
+  holds the rest of the task detail: the attribute values, the docs, the transients and the cache reads.
 
 ```
 .winslow/local/state/
@@ -108,7 +111,8 @@ One directory per session, written through the state store:
 │       ├── tasks/extract-9f2b41c7.json
 │       └── batches/6f1d2c88-.../
 │           ├── record.json
-│           └── logs/extract-9f2b41c7.log
+│           ├── logs/extract-9f2b41c7.log
+│           └── details/extract-9f2b41c7.json
 ├── ended/
 │   └── etl-20260818T140011-99ffe012/...
 └── error/
@@ -130,7 +134,7 @@ damaged directory restores as a cold start.
    restore time decides which tasks the session holds.
 3. Seed every `READY_TO_PROCESS` task from its snapshot. A failure seeds as recorded, a success
    within its TTL seeds as recorded, and a success past its TTL seeds as `STALE`.
-4. Register the batches left open as `INTERRUPTED` in History.
+4. Fill History from the batch records. A batch left open registers as `INTERRUPTED`.
 
 The seeds arrive as normal store events, so every pane renders them the way it renders a live
 transition.

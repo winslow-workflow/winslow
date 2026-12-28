@@ -1,3 +1,5 @@
+from functools import partial
+
 from winslow.events import ExecutionStatusEvent, LogLineEvent, Origin, TaskStatusEvent
 from winslow.store import BaseStore
 from winslow.logger import LOGGER
@@ -6,7 +8,7 @@ from winslow.task.task import Task
 from winslow.model import TaskInfo
 from winslow.task.status import TaskStatus
 
-from .execution import ExecutionRecord
+from .execution import ExecutionRecord, PhaseSpan, StatusNote, StoredRecord
 
 
 def log_task_status(event: TaskStatusEvent):
@@ -53,6 +55,40 @@ class ExecutionRecordStore(TaskStore):
         record = self._records.get(task.identity_key)
         if record is not None:
             record.info = TaskInfo.from_task(task, full=True, root_dir=self.root_dir)
+
+    def seed(self, batch_record, tasks, load_log, load_detail):
+        """Fill the store from the outcomes of one BatchRecord. tasks holds the
+        live tasks by identity key: a task that the workflow no longer has
+        keeps its stored label alone. load_log(key) and load_detail(key) read
+        the stored log lines and the stored detail of one task."""
+        # A lazy import: the capture code imports the task package.
+        from winslow.task.info import labeled_source_tree
+
+        labels = batch_record.tasks or {}
+        for index, (key, outcome) in enumerate((batch_record.outcomes or {}).items()):
+            status = TaskStatus.__members__.get(outcome["status"])
+            if status is None:
+                continue
+            self._records[key] = StoredRecord(
+                info=TaskInfo.from_stored(
+                    key, labels.get(key, key), index, tasks.get(key)
+                ),
+                store=self,
+                phases=tuple(PhaseSpan.from_stored(span) for span in outcome["phases"]),
+                note=StatusNote(
+                    status, outcome["signal_message"], outcome["signal_context"]
+                ),
+                stored_last_log=outcome["last_log"],
+                load_log=partial(load_log, key),
+                load_detail=partial(load_detail, key),
+                # The class alone: a record must not keep a task alive.
+                load_source=(
+                    partial(labeled_source_tree, type(tasks[key]), self.root_dir)
+                    if key in tasks
+                    else lambda: None
+                ),
+            )
+            self.set(key, status, origin=Origin.SEED)
 
     def settle(self, task_key, status, message="", context=None):
         """Write the status of one record with the message and the context of
