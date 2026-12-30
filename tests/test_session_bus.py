@@ -160,6 +160,55 @@ def test_a_failed_state_write_runs_again(state_store, monkeypatch):
         adapter.close()
 
 
+def _completed(key):
+    return TaskStatusEvent(key=key, status=TaskStatus.COMPLETED)
+
+
+def test_one_outage_waits_one_time_and_the_next_success_ends_it(
+    state_store, monkeypatch
+):
+    monkeypatch.setattr(settings, "STATE_WRITE_RETRY_DELAYS", (0, 0))
+    attempts, away = [], threading.Event()
+    away.set()
+
+    def store(session_id, entry):
+        attempts.append(entry.key)
+        if away.is_set():
+            raise OSError("store is away")
+
+    monkeypatch.setattr(state_store, "save_status_snapshot", store)
+    adapter = SessionPersistenceSubscriber(state_store, "sess-outage")
+    for key in ("a", "b", "c"):
+        adapter.on_task_status(_completed(key))
+    assert adapter.flush(timeout=5) is True
+    assert attempts == ["a", "a", "a", "b", "c"]
+    away.clear()
+    adapter.on_task_status(_completed("d"))
+    assert adapter.flush(timeout=5) is True
+    away.set()
+    attempts.clear()
+    adapter.on_task_status(_completed("e"))
+    adapter.close()
+    assert attempts == ["e", "e", "e"]
+
+
+def test_a_flush_ends_the_wait_of_a_retry(state_store, monkeypatch):
+    monkeypatch.setattr(settings, "STATE_WRITE_RETRY_DELAYS", (60,))
+    failed = threading.Event()
+
+    def store(session_id, entry):
+        if not failed.is_set():
+            failed.set()
+            raise OSError("store is away")
+
+    monkeypatch.setattr(state_store, "save_status_snapshot", store)
+    adapter = SessionPersistenceSubscriber(state_store, "sess-hurry")
+    adapter.on_task_status(_completed("k"))
+    assert failed.wait(5)
+    assert adapter.flush(timeout=5) is True
+    adapter.close()
+
+
 def test_a_flush_gives_up_at_its_timeout(state_store, monkeypatch):
     release = threading.Event()
     monkeypatch.setattr(

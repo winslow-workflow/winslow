@@ -48,7 +48,8 @@ TUI_PLUGINS = ["etl.ui.ReviewPane"]
 
 The environment is the module's concern. The example reads its secrets through
 [python-decouple](https://pypi.org/project/python-decouple/), which also reads a `.env` file beside the
-module. Winslow itself reads one variable, `WINSLOW_SETTINGS_MODULE`.
+module. Winslow itself reads `WINSLOW_SETTINGS_MODULE` and the variables
+of the [status hub](serve.md#watch-the-servers-of-other-machines).
 
 `winslow.conf.template` is a module to copy: every setting with its default, the secrets through
 decouple. Copy it into the project, drop the lines that keep the default, and name it.
@@ -82,6 +83,7 @@ The values:
 | `CACHE_SNAPSHOT_SIZE_BYTES` | `32768` | the byte cap of one rendered cache read in history |
 | `SIGNAL_CONTEXT_SIZE_BYTES` | `32768` | the byte cap of the JSON form of one signal context |
 | `HISTORY_PAGE_SIZE` | `20` | the batches of one `history` answer when the client names no limit |
+| `HUB_LOG_LINES` | `True` | the latest log line of each task in the [status hub](serve.md#watch-the-servers-of-other-machines) |
 | `AUTH_POLICY_FILE`, `AUTH_TOKENS_FILE` | `.winslow/policy.toml`, `.winslow/tokens` | the policy and the tokens |
 | `AUTH_TICKET_SECRET`, `SERVE_PUBLIC_URL` | `None` | the ticket secret and the audience of every ticket |
 | `SERVE_ORIGINS` | `()` | the browser origins the websocket endpoint accepts |

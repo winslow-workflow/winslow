@@ -21,7 +21,11 @@ from winslow.protocol.codec import CODEC
 from winslow.events import (
     SessionEndedEvent,
 )
-from winslow.exceptions import MisconfigurationError, RequestError
+from winslow.exceptions import (
+    LoginRequiredError,
+    MisconfigurationError,
+    RequestError,
+)
 from winslow.logger import LOGGER
 from winslow.access.backends import GivenCredential
 from winslow.access.permissions import PermissionContext, parse_scopes
@@ -289,7 +293,8 @@ class Wire:
                     if token is None
                     else ""
                 )
-                raise MisconfigurationError(
+                error = LoginRequiredError if token is None else MisconfigurationError
+                raise error(
                     f"{self.url} refused the connection - "
                     f"{getattr(reply, 'reason', 'no answer')}{login}"
                 )

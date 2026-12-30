@@ -403,6 +403,10 @@ class SessionPersistenceSubscriber:
         self._record_store = lambda batch_uuid: None
         self._queue = queue.Queue()
         self._closed = False
+        # Set by flush and close, to end the wait before a retry.
+        self._hurry = threading.Event()
+        # Whether the last write was dropped (see _store_with_retries).
+        self._store_is_down = False
         # Counts the writes the writer thread could not land. flush and close
         # report them, so a broken store never passes as durable silently.
         self._write_failures = 0
@@ -558,8 +562,10 @@ class SessionPersistenceSubscriber:
         """Store the entry. A failed write runs again after each delay of
         STATE_WRITE_RETRY_DELAYS, so a short outage of the store drops no
         write. The queue waits during the retries, which keeps the write
-        order. The last failure raises."""
-        for delay in settings.STATE_WRITE_RETRY_DELAYS:
+        order. The last failure raises. One outage gets the delays one time:
+        after a dropped write, each entry has one attempt until one lands."""
+        delays = () if self._store_is_down else settings.STATE_WRITE_RETRY_DELAYS
+        for delay in delays:
             try:
                 return self._store(entry)
             except Exception as exc:
@@ -567,8 +573,12 @@ class SessionPersistenceSubscriber:
                     f"Could not store {entry} ({type(exc).__name__}: {exc}) - "
                     f"the next attempt is in {delay}s."
                 )
-                time.sleep(delay)
+                # A flush or a close ends the wait: its caller has no time.
+                self._hurry.wait(delay)
+                self._hurry.clear()
+        self._store_is_down = True
         self._store(entry)
+        self._store_is_down = False
 
     def _save_batch_close(self, entry):
         self._state_store.save_batch(entry.record)
@@ -593,6 +603,7 @@ class SessionPersistenceSubscriber:
         a serve process flushes each session (see Orchestrator._handle_serve)."""
         if self._closed:
             return True
+        self._hurry.set()
         with self._queue.all_tasks_done:
             landed = self._queue.all_tasks_done.wait_for(
                 lambda: not self._queue.unfinished_tasks, timeout
@@ -605,6 +616,7 @@ class SessionPersistenceSubscriber:
         before the archive move, so no write lands after the move."""
         if self._closed:
             return
+        self._hurry.set()
         self._queue.join()
         self._closed = True
         self._queue.put(_STOP)

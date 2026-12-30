@@ -79,6 +79,10 @@ AUTH_MAX_CONNECTION = 3600
 # (see Authenticator.verify_hello).
 AUTH_OPEN = False
 
+# Whether the hub object of a serve process carries the latest log line of each
+# task (see StatusPublisher).
+HUB_LOG_LINES = True
+
 # The code the process wires, as dotted paths (see winslow.conf.import_string).
 AUTH_BACKENDS = ["winslow.access.backends.TokenBackend"]
 STATE_STORE = "winslow.state.FileStateStore"

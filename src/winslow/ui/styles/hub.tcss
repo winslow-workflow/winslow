@@ -1,0 +1,33 @@
+HubApp {
+    /* The header color of the local environment (see ENV_COLORS). */
+    Header {
+        background: royalblue;
+        color: white;
+    }
+
+    SyncedTable {
+        border: round $secondary-lighten-1;
+        border-title-style: bold;
+        border-subtitle-color: $text-muted;
+        background: $background;
+        scrollbar-size-vertical: 1;
+
+        &:focus { border: round $primary-lighten-3; }
+    }
+
+    #sessions { height: 3fr; }
+    #tasks { height: 2fr; }
+}
+
+/* Rows move under a still mouse, so the hover paints nothing. */
+SyncedTable > .datatable--hover { background: transparent; }
+
+StopServersModal {
+    align: center middle;
+
+    .modal-content { width: 80; height: auto; max-height: 90%; padding: 0 2 1 2; }
+    SelectionList { height: auto; max-height: 20; border: none; }
+    Label { color: $text-muted; }
+    .actions { height: auto; align: center middle; margin-top: 1; }
+    .actions Button { margin: 0 1; }
+}

@@ -10,6 +10,14 @@ versions may include breaking changes).
 
 ### Added
 
+- `winslow hub connect` shows every serve process of the machine in one terminal: the live sessions, their progress
+  and the tasks that run or need attention. It finds the servers from the process list, and takes the URLs
+  of others as arguments. The tasks of a selected session show their latest log line. `x` stops the local
+  servers that nobody uses.
+- `winslow serve --hub-path` writes the status of its live sessions to a private S3 or R2 bucket, and
+  `winslow hub connect --hub-path` shows the servers of other machines from it, for example the ones in Claude
+  cloud sessions. `WINSLOW_HUB_PATH`, `WINSLOW_HUB_KEY_ID` and `WINSLOW_HUB_SECRET` hold the path and the key. See
+  "Watch the servers of other machines" in the serve docs.
 - `BatchRecord` has `outcomes`: the close of a batch stores the outcome of each task with the record, keyed
   by the task identity key, with the fields of `TaskOutcome` and the phase timeline of the task under
   `phases`. Every state store receives it through `save_batch`, so a database backend keeps the task
@@ -21,7 +29,10 @@ versions may include breaking changes).
   last task snapshots and the close record of a batch could stay on the queue of the writer thread, and a
   restore ran those tasks again.
 - A state write that fails runs again after each wait of the new setting `STATE_WRITE_RETRY_DELAYS`,
-  `(0.5, 2, 8, 30)` by default. Before, the first failure dropped the write.
+  `(0.5, 2, 8, 30)` by default. Before, the first failure dropped the write. One outage of the store gets
+  the waits one time, so the end of a session does not wait for each queued write.
+- Two threads of one process that renew the logins of different servers at the same time keep both. Before, the
+  second write of the credential file could drop the first.
 
 ## [0.15.0] — 2026-12-27
 

@@ -189,6 +189,7 @@ you need it.
 winslow serve                                  # the sessions on 127.0.0.1:8866
 winslow serve --host 0.0.0.0 --endpoints ws mcp    # on the network, with /mcp for agents
 winslow connect ws://host:8866                 # the TUI against a server
+winslow hub connect                            # every local server and its running tasks
 winslow run                                    # the UI and the sessions in one process
 winslow run --workflow etl                     # UI, pre-selecting a workflow
 winslow run --mode headless --workflow etl     # headless run

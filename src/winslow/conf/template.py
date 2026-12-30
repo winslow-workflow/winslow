@@ -59,6 +59,9 @@ CACHE_SNAPSHOT_SIZE_BYTES = 32 * 1024
 SIGNAL_CONTEXT_SIZE_BYTES = 32 * 1024
 HISTORY_PAGE_SIZE = 20
 
+# The status hub: whether it shows the latest log line of each task.
+HUB_LOG_LINES = True
+
 # The telemetry backends, read when TELEMETRY lists one.
 SENTRY_DSN = config("SENTRY_DSN", default=None)
 SENTRY_ENVIRONMENT = config("SENTRY_ENVIRONMENT", default=None)

@@ -16,6 +16,9 @@ DEFAULT_ENDPOINTS = ("ws", "web")
 # first (see ServeApp.close_streams), so the bound covers a client that does not read.
 SHUTDOWN_GRACE = 5
 
+# The port of a serve process that names none.
+DEFAULT_PORT = 8866
+
 
 class Mode(Enum):
     TUI = "tui"

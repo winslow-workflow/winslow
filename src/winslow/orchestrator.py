@@ -15,7 +15,13 @@ from winslow.cache import (
 )
 from winslow.workflow import WorkflowRegistry
 from winslow._config import _ConfigBase
-from winslow.constants import DEFAULT_ENDPOINTS, ENDPOINTS, Mode, SHUTDOWN_GRACE
+from winslow.constants import (
+    DEFAULT_ENDPOINTS,
+    DEFAULT_PORT,
+    ENDPOINTS,
+    SHUTDOWN_GRACE,
+    Mode,
+)
 from winslow.descriptors import ConfigOption
 from winslow.util import iter_dir_module_names, classes_in_module
 
@@ -47,6 +53,7 @@ class Command(Enum):
     SHOW = "show"
     SERVE = "serve"
     CONNECT = "connect"
+    HUB = "hub"
     AUTH = "auth"
     SETTINGS = "settings"
 
@@ -61,6 +68,13 @@ def _parse_mode(value):
         raise argparse.ArgumentTypeError(
             f"invalid choice: {value!r} (choose from {choices})"
         )
+
+
+HUB_PATH_HELP = (
+    "The URL of the private S3 or R2 bucket that holds the status of the servers, "
+    "e.g. https://<account>.r2.cloudflarestorage.com/<bucket>. The default is "
+    "WINSLOW_HUB_PATH. WINSLOW_HUB_KEY_ID and WINSLOW_HUB_SECRET hold its key."
+)
 
 
 class OrchestratorConfig(argparse.Namespace):
@@ -136,7 +150,7 @@ class Orchestrator(_ConfigBase):
     port = ConfigOption(
         help_text="The port of the serve process.",
         type=int,
-        default=8866,
+        default=DEFAULT_PORT,
         subcommands=Command.SERVE.value,
         show_on_ui=False,
     )
@@ -149,6 +163,12 @@ class Orchestrator(_ConfigBase):
         choices=list(ENDPOINTS),
         multiselect=True,
         default=list(DEFAULT_ENDPOINTS),
+        subcommands=Command.SERVE.value,
+        show_on_ui=False,
+    )
+
+    hub_path = ConfigOption(
+        help_text=HUB_PATH_HELP,
         subcommands=Command.SERVE.value,
         show_on_ui=False,
     )
@@ -399,6 +419,22 @@ class Orchestrator(_ConfigBase):
             "A non-loopback server needs a credential: `winslow auth login` "
             "stores one for the URL.",
         )
+
+        hub = subparsers.add_parser(
+            Command.HUB.value, help="Watch the sessions of many serve processes."
+        )
+        hub.set_defaults(action=Command.HUB)
+        hub_commands = hub.add_subparsers(dest="hub_command", required=True)
+        hub_connect = hub_commands.add_parser(
+            "connect", help="Watch the live sessions of every local serve process."
+        )
+        hub_connect.add_argument(
+            "urls",
+            nargs="*",
+            help="More servers to watch, e.g. ws://host:8866. The local ones "
+            "are found from the process list.",
+        )
+        hub_connect.add_argument("--hub-path", help=HUB_PATH_HELP)
 
         from winslow.access import cli
 
@@ -738,10 +774,13 @@ class Orchestrator(_ConfigBase):
                 "pip install 'winslow[serve]'"
             ) from e
         from winslow.serve.app import serve_origins
+        from winslow.hub.bucket import open_bucket
         from winslow.serve.auth import Authenticator
         from winslow.session import SessionRegistry
 
         config = self.orchestrator_config
+        # Before the first session: its tasks must not inherit the key.
+        bucket = open_bucket(getattr(config, "hub_path", None), forget=True)
         self.logger.info(f"Serving on {config.host}:{config.port}")
         authenticator = Authenticator.from_settings(config.host)
         for level, line in authenticator.describe(f"{config.host}:{config.port}"):
@@ -763,6 +802,7 @@ class Orchestrator(_ConfigBase):
             base_url=f"http://{config.host}:{config.port}",
             allowed_origins=serve_origins(config.host, config.port, config.endpoints),
         )
+        publisher = bucket and self._start_publisher(bucket, registry, state_store)
         try:
             # log_config=None: uvicorn's loggers propagate to the root
             # handler, so its lines share the winslow format - JSON under
@@ -775,10 +815,26 @@ class Orchestrator(_ConfigBase):
                 timeout_graceful_shutdown=SHUTDOWN_GRACE,
             ).run()
         finally:
+            if publisher:
+                # Before the drain: the port is free, and the next process on it
+                # writes the same object.
+                publisher.close()
             # A forced exit skips the lifespan, so the drain runs here for both paths.
             serve.drain(SHUTDOWN_GRACE)
             self._flush_state(registry)
             shutdown_run_logging()
+
+    def _start_publisher(self, bucket, registry, state_store):
+        from winslow.client import LocalAppClient
+        from winslow.hub.publisher import StatusPublisher
+        from winslow.hub.status import ServerStatus
+
+        return StatusPublisher(
+            bucket,
+            LocalAppClient(registry, orchestrator=self, state_store=state_store),
+            ServerStatus.of_process(self.directory, self.orchestrator_config.port),
+            log_lines=settings.HUB_LOG_LINES,
+        ).start()
 
     def _flush_state(self, registry):
         """Land the queued state writes of every session before the process
@@ -905,6 +961,27 @@ class Orchestrator(_ConfigBase):
         finally:
             client.close()
 
+    def _handle_hub(self):
+        """The dashboard over every local serve process, and over the published
+        ones when a hub path is set (see HubApp)."""
+        try:
+            from winslow.client.discovery import Server
+            from winslow.hub.bucket import open_bucket
+            from winslow.hub.reader import HubReader
+            from winslow.ui.hub import HubApp
+        except ImportError as e:
+            raise MisconfigurationError(
+                "The hub command requires the connect extra - install with: "
+                "pip install 'winslow[connect]'"
+            ) from e
+
+        config = self.orchestrator_config
+        bucket = open_bucket(config.hub_path)
+        HubApp(
+            tuple(map(Server.from_url, config.urls)),
+            hub=bucket and HubReader(bucket),
+        ).run()
+
     def _handle_interactive_run(self):
         self.logger.debug("Interactive run")
 
@@ -1017,6 +1094,8 @@ class Orchestrator(_ConfigBase):
             # A remote TUI reads everything over the wire, so the local
             # workflow and cache collection is skipped.
             return self._handle_connect()
+        if self.orchestrator_config.action is Command.HUB:
+            return self._handle_hub()
 
         self.workflow_registry.collect_classes(self.directory)
         self._collect_caches()

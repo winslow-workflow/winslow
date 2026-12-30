@@ -4,6 +4,7 @@ specs/auth-step-5-spec.md). The layout holds the OAuth fields the OIDC backend
 reads, so one file serves every kind."""
 
 import os
+import threading
 import tomllib
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -83,6 +84,9 @@ class CredentialFile(FileSnapshot):
 
     empty = MappingProxyType({})
     noun = "credentials"
+    # Held from the read to the write of a change. The monitors of the hub
+    # renew the entries of different servers at the same time.
+    _changes = threading.Lock()
 
     def __init__(self, path=None):
         super().__init__(
@@ -116,15 +120,17 @@ class CredentialFile(FileSnapshot):
         return self.load().get(credential_key(url))
 
     def set(self, url, entry):
-        self._write({**self.load(), credential_key(url): entry})
+        with self._changes:
+            self._write({**self.load(), credential_key(url): entry})
 
     def delete(self, url):
         key = credential_key(url)
-        entries = self.load()
-        if key not in entries:
-            return False
-        self._write({k: v for k, v in entries.items() if k != key})
-        return True
+        with self._changes:
+            entries = self.load()
+            if key not in entries:
+                return False
+            self._write({k: v for k, v in entries.items() if k != key})
+            return True
 
     def entries(self):
         return tuple(self.load().items())

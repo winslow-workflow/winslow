@@ -31,6 +31,10 @@ class MisconfigurationError(WinslowError):
     pass
 
 
+class LoginRequiredError(MisconfigurationError):
+    """The server refused a connection that carried no credential."""
+
+
 # The served reads encode a context as JSON. These limits keep each accepted
 # context inside the limits of the encoders: 64 bits for an int, and a nesting
 # depth below the limit of the wire codec.

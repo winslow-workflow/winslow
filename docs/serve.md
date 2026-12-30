@@ -233,6 +233,80 @@ stored for the URL (see [Log in once](#log-in-once)). The dashboard and the work
 ones of `winslow run`, drawn from the snapshots the server sends. Every action goes to the engine,
 and the task logs stream back over the socket.
 
+## Watch every local server
+
+`winslow hub connect` puts all the serve processes of the machine on one screen:
+
+```bash
+winslow hub connect                    # every server of this machine
+winslow hub connect wss://build-host   # and one more
+```
+
+It finds the local servers from the process list and follows them as they start and stop. The upper table
+lists the sessions with running tasks or with a task that needs attention. An arrow key or a click selects a
+session, the lower table then lists its tasks in workflow order, and Escape clears the selection. A
+task that has not passed shows the latest line it logged in its current batch, with the age of the line. `i`
+shows the idle sessions, which otherwise fold into one line per server, and `q` quits. The screen sends the
+credential `winslow auth login` stored for a URL (see [Log in once](#log-in-once)).
+
+`x` lists the local servers to stop. The ones without a live session for an hour are ticked. Each chosen
+server stops as with Ctrl+C (see [Stop a server](#stop-a-server)), and an idle one that takes longer than
+25 seconds is killed.
+
+## Watch the servers of other machines
+
+A server on another machine, for example in a Claude cloud session, writes its status to a private bucket,
+and `winslow hub connect` shows it beside the local servers. The bucket is on Cloudflare R2 or
+Amazon S3. Both sides read the same three variables:
+
+```bash
+export WINSLOW_HUB_PATH=https://<account>.r2.cloudflarestorage.com/<bucket>
+export WINSLOW_HUB_KEY_ID=...
+export WINSLOW_HUB_SECRET=...
+
+winslow serve         # writes its status to the bucket
+winslow hub connect   # reads every status in the bucket
+```
+
+`--hub-path` on either command replaces `WINSLOW_HUB_PATH` for one run. Create one key per side, each limited
+to this bucket: read and write for the servers, read only for the person who watches. `winslow serve`
+removes the three variables from its environment at startup, so its tasks run without them.
+
+A server keeps one object under `servers/`. It holds the name of the project directory, the host name, and
+per live session the latest batch and the tasks, each with its status and its latest log line.
+`HUB_LOG_LINES = False` in the [settings](settings.md) leaves the log lines out. The server checks for a
+change every 10 seconds, writes at least once a minute while a session is live, and removes the object when
+its last session ends or when it stops. The dashboard reads the bucket every 10 seconds while it is open. A
+server that is silent for three minutes shows for how long, and it leaves the screen after seven days. A lifecycle rule on the bucket deletes such an object.
+
+### In a Claude cloud session
+
+Set the three variables in the cloud environment, and start the server from a hook of the repository. Enter on
+a row then opens its Claude session in the browser. In `.claude/settings.json`:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {"hooks": [{"type": "command", "command": "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/serve.sh"}]}
+    ]
+  }
+}
+```
+
+And in `.claude/hooks/serve.sh`, as an executable file:
+
+```bash
+#!/bin/bash
+[ "$CLAUDE_CODE_REMOTE" = "true" ] || exit 0
+pgrep -f "winslow serve" > /dev/null && exit 0
+cd "$CLAUDE_PROJECT_DIR" || exit 0
+nohup uv run winslow serve > /tmp/winslow-serve.log 2>&1 &
+```
+
+The cloud machine pauses a few minutes after its session goes quiet, and a running batch pauses or stops with
+it. Keep the session at work while a long batch runs.
+
 ## Open the web UI
 
 The serve process hands out a browser UI at the root of its address:
