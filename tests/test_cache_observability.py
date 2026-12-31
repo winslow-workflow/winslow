@@ -7,6 +7,7 @@ import threading
 import time
 
 from argparse import Namespace
+from functools import partial
 
 import pytest
 
@@ -124,7 +125,7 @@ def test_peek_reports_computing_while_a_loader_runs():
             return (1, 2)
 
     cache = Slow()
-    reader = threading.Thread(target=lambda: cache.levels)
+    reader = threading.Thread(target=partial(getattr, cache, "levels"))
     reader.start()
     try:
         assert loading.wait(timeout=5)
@@ -552,6 +553,9 @@ def test_snapshot_encodings_follow_the_display_style():
 
     from winslow.cache import DisplayStyle, SnapshotEncoding
 
+    def total(value):
+        return f"total={sum(value)}"
+
     class Styled(JournalCache):
         @entry(display_style=DisplayStyle.TREE)
         def shaped(self):
@@ -561,7 +565,7 @@ def test_snapshot_encodings_follow_the_display_style():
         def unshaped(self):
             return {"obj": object()}
 
-        @entry(display_style=lambda value: f"total={sum(value)}")
+        @entry(display_style=total)
         def formatted(self):
             return (1, 2, 3)
 

@@ -8,6 +8,8 @@ from enum import Enum, auto
 from typing import NamedTuple, Optional, TYPE_CHECKING
 
 from winslow.conf import settings
+from winslow.constraint_spans import ConstraintSpan, recording_constraint_spans
+from winslow.task.status import TaskStatus
 
 if TYPE_CHECKING:
     from winslow.task.context import TaskExecutionContext
@@ -88,6 +90,12 @@ class PhaseSpan:
     phase: ExecutionPhase
     started_at: datetime
     completed_at: datetime | None = None
+    # The constraints and the hook of the phase in call order, bound at the end
+    # of the phase. The run phase has none.
+    constraint_spans: tuple[ConstraintSpan, ...] = ()
+    # The status of the task at the end of the phase. A later check can replace
+    # the final status of the task, so only this value keeps an error of a run.
+    status: TaskStatus | None = None
 
     @property
     def duration(self) -> float | None:
@@ -107,6 +115,12 @@ class PhaseSpan:
                 if completed_at is not None
                 else None
             ),
+            # A batch from an older winslow has no constraint spans.
+            constraint_spans=tuple(
+                ConstraintSpan.from_stored(c) for c in span.get("constraint_spans", ())
+            ),
+            # A batch from an older winslow has no phase status.
+            status=TaskStatus.__members__.get(span.get("status")),
         )
 
 
@@ -120,17 +134,17 @@ class StatusNote(NamedTuple):
     context: dict | None = None
 
 
+def _new_log_buffer():
+    return collections.deque(maxlen=settings.EXECUTION_RECORD_LOG_BUFFER_SIZE)
+
+
 @dataclass(eq=False)
 class ExecutionRecord:
     # A value snapshot, never the task: the record outlives the session. The
     # batch-completion sweep replaces the registration stub (see TaskInfo).
     info: "TaskInfo"
     store: "Optional[ExecutionRecordStore]" = field(default=None, repr=False)
-    logs: collections.deque = field(
-        default_factory=lambda: collections.deque(
-            maxlen=settings.EXECUTION_RECORD_LOG_BUFFER_SIZE
-        )
-    )
+    logs: collections.deque = field(default_factory=_new_log_buffer)
     # Each container below is rebound per write, so a reader on another
     # thread holds a complete value (see track_phase).
     # PhaseSpan items in execution order. The same phase can occur more than one
@@ -145,6 +159,11 @@ class ExecutionRecord:
     # The last status write with its message and its context, rebound as one
     # value. A reader on another thread thus gets them together with the status.
     note: StatusNote = StatusNote()
+    # The last status that the runner set. A status that a waiting thread mirrors
+    # does not change it (see InteractiveRunner.set_status).
+    runner_status: TaskStatus | None = None
+    # The CODE_VERSION setting of the process that ran the task.
+    code_version: str | None = None
 
     def __post_init__(self):
         # append_log runs on worker threads while log_tail snapshots on the
@@ -184,11 +203,17 @@ class ExecutionRecord:
         rebinds need no lock."""
         span = PhaseSpan(phase, datetime.now())
         self.phases = (*self.phases, span)
-        try:
-            yield
-        finally:
-            closed = replace(span, completed_at=datetime.now())
-            self.phases = tuple(closed if s is span else s for s in self.phases)
+        with recording_constraint_spans() as spans:
+            try:
+                yield
+            finally:
+                closed = replace(
+                    span,
+                    completed_at=datetime.now(),
+                    constraint_spans=tuple(spans),
+                    status=self.runner_status,
+                )
+                self.phases = tuple(closed if s is span else s for s in self.phases)
 
     def snapshot_phase(self, phase, transients=None, cache_reads=None):
         """The values that one phase materialized (see InteractiveRunner.task_scope)."""
@@ -230,6 +255,11 @@ class ExecutionRecord:
             self.store.emit_log_appended(self.info.key, line)
 
 
+def nothing():
+    """The loader of a record that has no stored value."""
+    return None
+
+
 @dataclass(eq=False)
 class StoredRecord(ExecutionRecord):
     """A record that a restore built from the state store. The log lines and
@@ -238,9 +268,9 @@ class StoredRecord(ExecutionRecord):
     stored_last_log: str = ""
     load_log: Callable[[], list] = list
     # Returns the stored detail as plain values, or None when the batch has none.
-    load_detail: Callable[[], dict | None] = lambda: None
+    load_detail: Callable[[], dict | None] = nothing
     # Returns the source tree of the current task class, or None.
-    load_source: Callable[[], object] = lambda: None
+    load_source: Callable[[], object] = nothing
 
     @property
     def last_log(self) -> str:

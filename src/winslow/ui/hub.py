@@ -7,6 +7,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime
+from operator import attrgetter
 
 from rich.text import Text
 from textual import on, work
@@ -53,7 +54,8 @@ def status_counts(session):
     # The phases of a run change fast, so they count as one status.
     running = [(TaskStatus.RUNNING, len(session.running))] if session.running else []
     attention = Counter(task.status for task in session.attention)
-    counts = running + sorted(attention.items(), key=lambda item: item[0].name)
+    by_name = sorted(attention, key=attrgetter("name"))
+    counts = running + [(status, attention[status]) for status in by_name]
     if not counts:
         return Text("idle", style="dim")
     return Text(
@@ -127,7 +129,7 @@ def server_note(monitor, hidden):
 def session_rows(monitors, is_shown, now):
     """The sessions that is_shown keeps, then one note per server that has
     something left to say. The order holds while the statuses change."""
-    ordered = sorted(monitors, key=lambda m: m.server.label)
+    ordered = sorted(monitors, key=attrgetter("server.label"))
     keyed = [
         (m, [(session_row(m, s, now), is_shown(m, s)) for s in _by_age(m)])
         for m in ordered
@@ -142,7 +144,7 @@ def session_rows(monitors, is_shown, now):
 
 
 def _by_age(monitor):
-    return sorted(monitor.sessions, key=lambda s: (s.started_at, s.session_id))
+    return sorted(monitor.sessions, key=attrgetter("started_at", "session_id"))
 
 
 def line_text(task, now):
@@ -437,10 +439,11 @@ class HubApp(App):
         # A person who ticks a busy server accepts that. A server that gets
         # busy behind the modal is left alone (see _stop_chosen).
         busy = frozenset(url for url, monitor in local.items() if monitor.is_busy)
-        self.push_screen(
-            StopServersModal(tuple(local.values()), time.time()),
-            lambda urls: self._stop_chosen(urls or (), busy),
-        )
+
+        def stop(urls):
+            return self._stop_chosen(urls or (), busy)
+
+        self.push_screen(StopServersModal(tuple(local.values()), time.time()), stop)
 
     @work
     async def _stop_chosen(self, urls, busy):

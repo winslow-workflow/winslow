@@ -5,6 +5,7 @@ import { defineStore } from 'pinia'
 import { computed, markRaw, ref, watch } from 'vue'
 
 import { readConfig } from '@/protocol/config'
+import { PerformanceReads, performanceUrl } from '@/protocol/performance'
 import { AppReads, SessionReads } from '@/protocol/reads'
 import {
   CREDENTIAL_REFUSED,
@@ -46,6 +47,7 @@ export const useConnectionStore = defineStore('connection', () => {
     }),
   )
   const app = markRaw(new AppReads(wire))
+  const performance = markRaw(new PerformanceReads(performanceUrl(config.wsUrl), () => wire.credential))
   const notices = useNoticesStore()
 
   const state = ref<WireState>('idle')
@@ -135,6 +137,7 @@ export const useConnectionStore = defineStore('connection', () => {
   return {
     url: config.wsUrl,
     app,
+    performance,
     state,
     user,
     service,

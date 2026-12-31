@@ -18,6 +18,15 @@ export default defineConfigWithVueTs(
   vueTsConfigs.recommended,
 
   {
+    name: 'app/form-controls',
+    files: ['**/*.vue'],
+    rules: {
+      // The inputs of bootstrap-vue-next count as the control of a label.
+      'vuejs-accessibility/label-has-for': ['error', { controlComponents: ['BFormInput', 'BFormSelect'] }],
+    },
+  },
+
+  {
     ...pluginVitest.configs.recommended,
     files: ['src/**/__tests__/*'],
   },

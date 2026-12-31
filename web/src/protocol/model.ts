@@ -132,6 +132,8 @@ export interface TaskOutcome {
   last_log: string
   signal_message: string
   signal_context: Record<string, unknown> | null
+  code_version: string | null
+  parameters: Record<string, unknown> | null
 }
 
 export interface BatchOutcome {
@@ -148,11 +150,21 @@ export interface BatchOutcome {
   credential_id: string | null
 }
 
+export interface ConstraintInfo {
+  name: string
+  started_at: number
+  completed_at: number
+  duration: number
+  result: 'passed' | 'rejected' | 'errored'
+}
+
 export interface PhaseInfo {
   phase: string
   started_at: number
   completed_at: number | null
   duration: number | null
+  constraint_spans: ConstraintInfo[]
+  status: TaskStatusName | null
 }
 
 export interface CacheReadSnapshot {

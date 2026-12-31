@@ -3,6 +3,7 @@ sweep, the origin filter of the persistence subscriber, and the session-ended
 dispatch after the durable writes. Dispatch order is undefined by design: a
 test that needs determinism publishes its events one by one."""
 
+from functools import partial
 import logging
 import threading
 import time
@@ -51,7 +52,11 @@ def test_an_undeclared_event_refuses_loudly():
     bus = SessionBus()
 
     with pytest.raises(RegistrationError, match="_PluginEvent"):
-        bus.subscribe(_PluginEvent, lambda event: None)
+
+        def ignore(event):
+            pass
+
+        bus.subscribe(_PluginEvent, ignore)
     with pytest.raises(RegistrationError, match="_PluginEvent"):
         bus.publish(_PluginEvent())
 
@@ -215,9 +220,11 @@ def test_a_flush_ends_the_wait_of_a_retry(state_store, monkeypatch):
 
 def test_a_flush_gives_up_at_its_timeout(state_store, monkeypatch):
     release = threading.Event()
-    monkeypatch.setattr(
-        state_store, "save_status_snapshot", lambda *args: release.wait(5)
-    )
+
+    def blocked_save(*args):
+        release.wait(5)
+
+    monkeypatch.setattr(state_store, "save_status_snapshot", blocked_save)
     adapter = SessionPersistenceSubscriber(state_store, "sess-slow")
     try:
         adapter.on_task_status(TaskStatusEvent(key="k", status=TaskStatus.COMPLETED))
@@ -257,7 +264,7 @@ def test_the_shutdown_lands_the_queued_writes_of_every_session(
                 )
         Orchestrator._flush_state(
             SimpleNamespace(logger=logging.getLogger(__name__)),
-            SimpleNamespace(sessions=lambda: sessions),
+            SimpleNamespace(sessions=partial(tuple, sessions)),
         )
         assert {
             session_id: set(state_store.load_status_snapshots(session_id))

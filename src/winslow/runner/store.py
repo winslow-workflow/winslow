@@ -1,5 +1,6 @@
 from functools import partial
 
+from winslow.conf import settings
 from winslow.events import ExecutionStatusEvent, LogLineEvent, Origin, TaskStatusEvent
 from winslow.store import BaseStore
 from winslow.logger import LOGGER
@@ -8,7 +9,7 @@ from winslow.task.task import Task
 from winslow.model import TaskInfo
 from winslow.task.status import TaskStatus
 
-from .execution import ExecutionRecord, PhaseSpan, StatusNote, StoredRecord
+from .execution import ExecutionRecord, PhaseSpan, StatusNote, StoredRecord, nothing
 
 
 def log_task_status(event: TaskStatusEvent):
@@ -45,7 +46,9 @@ class ExecutionRecordStore(TaskStore):
 
     def register(self, task):
         self._records[task.identity_key] = ExecutionRecord(
-            info=TaskInfo.from_task(task), store=self
+            info=TaskInfo.from_task(task),
+            store=self,
+            code_version=settings.CODE_VERSION,
         )
         self[task.identity_key] = TaskStatus.READY_TO_PROCESS
 
@@ -71,13 +74,19 @@ class ExecutionRecordStore(TaskStore):
                 continue
             self._records[key] = StoredRecord(
                 info=TaskInfo.from_stored(
-                    key, labels.get(key, key), index, tasks.get(key)
+                    key,
+                    labels.get(key, key),
+                    index,
+                    task=tasks.get(key),
+                    parameters=outcome.get("parameters"),
                 ),
                 store=self,
                 phases=tuple(PhaseSpan.from_stored(span) for span in outcome["phases"]),
                 note=StatusNote(
                     status, outcome["signal_message"], outcome["signal_context"]
                 ),
+                # A batch from an older winslow has no version.
+                code_version=outcome.get("code_version"),
                 stored_last_log=outcome["last_log"],
                 load_log=partial(load_log, key),
                 load_detail=partial(load_detail, key),
@@ -85,7 +94,7 @@ class ExecutionRecordStore(TaskStore):
                 load_source=(
                     partial(labeled_source_tree, type(tasks[key]), self.root_dir)
                     if key in tasks
-                    else lambda: None
+                    else nothing
                 ),
             )
             self.set(key, status, origin=Origin.SEED)

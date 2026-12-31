@@ -1,4 +1,5 @@
 import inspect
+from operator import attrgetter
 
 from textual import on
 from textual.reactive import reactive, var
@@ -92,7 +93,7 @@ class CacheDependencies(Widget):
         states = {info.entry_name: info.state for info in card.info}
         edges = [
             info
-            for info in sorted(card.info, key=lambda info: info.entry_name)
+            for info in sorted(card.info, key=attrgetter("entry_name"))
             if info.depends_on
         ]
         if not edges:

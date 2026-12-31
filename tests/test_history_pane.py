@@ -39,7 +39,11 @@ class PaneScreen(Screen):
     permission_scope = None
 
     def compose(self):
-        client = SimpleNamespace(history=lambda before=None: ())
+
+        def no_history(before=None):
+            return ()
+
+        client = SimpleNamespace(history=no_history)
         yield HistoryPane(client, {})
 
 

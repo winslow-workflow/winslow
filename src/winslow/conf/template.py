@@ -10,6 +10,8 @@ from decouple import config
 # The environment name of the process and the header color per name.
 ENV = config("WINSLOW_ENV", default="local")
 SERVICE_NAME = "winslow"
+# The version of the deployed code, for example a git hash.
+CODE_VERSION = config("WINSLOW_CODE_VERSION", default=None)
 ENV_COLORS = {
     "prod": "red",
     "uat": "gold",

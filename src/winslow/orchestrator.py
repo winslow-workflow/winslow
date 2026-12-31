@@ -7,6 +7,7 @@ import contextlib
 import argparse
 import importlib
 from enum import Enum
+from operator import attrgetter, methodcaller
 
 from winslow.cache import (
     GlobalCacheRegistry,
@@ -94,6 +95,10 @@ class OrchestratorConfig(argparse.Namespace):
         return self.action is not Command.SHOW and self.mode is not Mode.HEADLESS
 
 
+def _module_and_name(workflow_class):
+    return workflow_class.get_module_path(), workflow_class.__name__
+
+
 def _merged_config(base, overrides):
     """Make a deep copy and do not change the base. The parsed base is used again
     in a later session and to pre-fill a form. A change in place would thus copy
@@ -158,7 +163,8 @@ class Orchestrator(_ConfigBase):
     endpoints = ConfigOption(
         help_text=(
             "The endpoints to serve: ws (the websocket), web (the browser UI at /, "
-            "needs ws), mcp (requires the mcp extra)."
+            "needs ws), mcp (requires the mcp extra), api (the performance history "
+            "over REST)."
         ),
         choices=list(ENDPOINTS),
         multiselect=True,
@@ -458,7 +464,7 @@ class Orchestrator(_ConfigBase):
     def sorted_workflow_classes(self):
         return sorted(
             self.workflow_registry.classes,
-            key=lambda kls: (kls.get_module_path(), kls.__name__),
+            key=_module_and_name,
         )
 
     @classmethod
@@ -561,7 +567,7 @@ class Orchestrator(_ConfigBase):
 
     def _display_task_classes(self, workflow):
         for i, kls in enumerate(
-            sorted(workflow.registry.classes, key=lambda k: k.get_name())
+            sorted(workflow.registry.classes, key=methodcaller("get_name"))
         ):
             parameterized = getattr(kls, "_is_parameterized", False)
             marker = "  [parameterized]" if parameterized else ""
@@ -587,7 +593,7 @@ class Orchestrator(_ConfigBase):
 
             if self.orchestrator_config.with_deps and task.dependent_tasks:
                 self.logger.info(f"{INDENT * 2}Dependencies:")
-                for dep in sorted(task.dependent_tasks, key=lambda d: d._index):
+                for dep in sorted(task.dependent_tasks, key=attrgetter("_index")):
                     self.logger.info(f"{INDENT * 3}{dep._index + 1}. {str(dep)}")
 
     def check_filters(self, workflow):

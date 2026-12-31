@@ -161,13 +161,19 @@ def test_login_stores_from_stdin_or_the_prompt(tmp_path, monkeypatch):
         token="wsl_piped", kind=CredentialKind.TOKEN
     )
 
-    monkeypatch.setattr("getpass.getpass", lambda prompt: "wsl_typed")
+    def typed(prompt):
+        return "wsl_typed"
+
+    monkeypatch.setattr("getpass.getpass", typed)
     assert run(parse("login", "wss://etl-host/"), s, out.append, err.append) == 0
     assert s.get("wss://etl-host") == CredentialEntry(
         token="wsl_typed", kind=CredentialKind.TOKEN
     )
 
-    monkeypatch.setattr("getpass.getpass", lambda prompt: "")
+    def typed(prompt):
+        return ""
+
+    monkeypatch.setattr("getpass.getpass", typed)
     assert run(parse("login", "wss://other"), s, out.append, err.append) == 1
     assert s.get("wss://other") is None
     assert "no token given" in err[-1]
@@ -185,7 +191,11 @@ def test_login_kind_picks_the_backend_and_refuses_an_unlisted_one(
             "winslow.access.backends.TicketBackend",
         ],
     )
-    monkeypatch.setattr("getpass.getpass", lambda prompt: "a.b.c")
+
+    def typed(prompt):
+        return "a.b.c"
+
+    monkeypatch.setattr("getpass.getpass", typed)
     assert (
         run(parse("login", "wss://t", "--kind", "ticket"), s, out.append, err.append)
         == 0
@@ -203,7 +213,11 @@ def test_login_kind_picks_the_backend_and_refuses_an_unlisted_one(
 def test_login_replaces_a_whole_entry(tmp_path, monkeypatch):
     s = store(tmp_path)
     s.set("wss://b", OAUTH)
-    monkeypatch.setattr("getpass.getpass", lambda prompt: "wsl_new")
+
+    def typed(prompt):
+        return "wsl_new"
+
+    monkeypatch.setattr("getpass.getpass", typed)
     assert run(parse("login", "wss://b"), s, [].append, [].append) == 0
     assert s.get("wss://b") == CredentialEntry(
         token="wsl_new", kind=CredentialKind.TOKEN
@@ -214,7 +228,11 @@ def test_login_refuses_clear_text_without_insecure_and_other_schemes(
     tmp_path, monkeypatch
 ):
     s, out, err = store(tmp_path), [], []
-    monkeypatch.setattr("getpass.getpass", lambda prompt: "wsl_x")
+
+    def typed(prompt):
+        return "wsl_x"
+
+    monkeypatch.setattr("getpass.getpass", typed)
     assert run(parse("login", "ws://etl-host:8866"), s, out.append, err.append) == 1
     assert "clear text" in err[0] and "--insecure" in err[0]
     assert s.get("ws://etl-host:8866") is None

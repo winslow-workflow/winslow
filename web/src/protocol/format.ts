@@ -32,6 +32,30 @@ export function formatDuration(seconds: number): string {
   return `${seconds.toFixed(1)}s`
 }
 
+// A step can take milliseconds, so the unit has two decimals.
+export function formatSeconds(seconds: number | null): string {
+  if (seconds === null) return '—'
+  return seconds < 0.01 ? 'under 0.01 s' : `${seconds.toFixed(2)} s`
+}
+
+export function formatRate(rate: number | null): string {
+  return rate === null ? '—' : `${Math.round(rate * 100)}%`
+}
+
+// The value of a datetime-local input, in the time zone of the browser.
+export function toLocalInput(iso: string | null): string {
+  const d = new Date(iso ?? '')
+  if (Number.isNaN(d.getTime())) return ''
+  const time = `${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const year = String(d.getFullYear()).padStart(4, '0')
+  return `${year}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${time}`
+}
+
+export function fromLocalInput(value: string): string | null {
+  const d = new Date(value)
+  return Number.isNaN(d.getTime()) ? null : d.toISOString()
+}
+
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
 
 // The byte size of winslow.util.human_readable_size: base 1000, PB at most.

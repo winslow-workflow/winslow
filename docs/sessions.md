@@ -98,10 +98,17 @@ One directory per session, written through the state store:
 - **Batch records**: one directory per batch with a `record.json` written on submit and stamped at
   the close, the batch options it ran under, the roster of task keys, and one log file per task
   captured at the close. The close also writes the outcome of each task under `outcomes`, keyed by
-  the task identity key: the status, the start time, the duration, the last log line, and the message
-  and the context of a signal. Each outcome lists the phases of the task under `phases`, in execution
-  order, each with its name, its start, its end and its duration. One file per task under `details`
-  holds the rest of the task detail: the attribute values, the docs, the transients and the cache reads.
+  the task identity key: the name of the task, its place in the run order as `index`, `is_noop`, the
+  status, the start time, the duration, the last log line, the message and the context of a signal, the
+  parameters of the task, and the
+  [`CODE_VERSION`](settings.md#the-settings) that ran it. Each outcome lists the phases of the task
+  under `phases`, in execution order, each with its name, its start, its end, its duration and the
+  `status` of the task at its end. The
+  `constraint_spans` of a phase give the time and the result of each
+  [constraint](constraints.md#time-each-constraint). One file per task under `details` holds the rest of the task detail: the attribute values, the docs, the
+  transients and the cache reads.
+  `schema_version` is the version of this form, `1` now. A load translates a record of an older version
+  to the current one.
 
 ```
 .winslow/local/state/
@@ -169,6 +176,11 @@ class DatabaseStateStore(StateStore):
 ```python title="etl/settings.py"
 STATE_STORE = "etl.state.DatabaseStateStore"
 ```
+
+A backend that also implements `load_performance_workflows`, `load_performance_tasks`,
+`load_performance_batches` and `load_performance_steps` serves the
+[performance endpoint](serve.md#the-performance-endpoint). `winslow.performance` declares the queries and
+the results.
 
 The natural database mapping is one row per record, with a status column where the file backend
 uses the three directories.

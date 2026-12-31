@@ -470,6 +470,9 @@ def test_a_login_and_a_refresh_follow_the_issuer_conventions_of_a_subclass(monke
             "refresh_token": "r",
         }
 
+    def open_nothing(url):
+        pass
+
     login = BrowserLogin(
         ISSUER,
         "app",
@@ -478,7 +481,7 @@ def test_a_login_and_a_refresh_follow_the_issuer_conventions_of_a_subclass(monke
         query={"access_type": "offline"},
         client_secret="s3",
         fetch=fetch,
-        open=lambda url: None,
+        open=open_nothing,
     )
     assert "access_type=offline" in login.authorization_url(
         f"{ISSUER}/auth", "r", "st", "ch"

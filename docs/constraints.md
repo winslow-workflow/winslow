@@ -124,6 +124,27 @@ success constraints stops with an error, because such a task cannot define succe
 A failing success constraint also overrides a passing `check`. The run has already happened. Only the
 verdict fails, and the task is `FAILED`.
 
+## Time each constraint
+
+A batch records how long each constraint takes. Each phase in the history of a task has `constraint_spans`: one
+entry per constraint, in call order, then one entry for the method of the task (`can_check`, `can_run` or `check`). A
+constraint that stops the phase is the last entry.
+
+```json
+{
+  "phase": "runnability",
+  "duration": 2.1,
+  "constraint_spans": [
+    {"name": "MinBalance", "duration": 0.1, "result": "passed"},
+    {"name": "MarketOpen", "duration": 2.0, "result": "rejected"}
+  ]
+}
+```
+
+Each entry also has `started_at` and `completed_at`. The `result` is `passed`, `rejected` or `errored`. The spans cover
+the runnability, checkability and success constraints, because these run in a phase of a batch. Read them with
+`record_detail` on a session client, or in the `outcomes` of a [batch record](sessions.md#the-records).
+
 ## Drop a class before creation
 
 The `initialization_constraints` list holds `ClassConstraint` subclasses. The method

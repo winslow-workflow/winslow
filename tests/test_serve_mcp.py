@@ -10,6 +10,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import asdict
+from functools import partial
 
 import pytest
 
@@ -320,7 +321,7 @@ def count_batch_reads(monkeypatch, serve_app, around=None):
         if spec.name != "batch":
             return await original(spec, session_id, fields)
         numbers.append(len(numbers) + 1)
-        plain = lambda: original(spec, session_id, fields)  # noqa: E731
+        plain = partial(original, spec, session_id, fields)  # noqa: E731
         if around is None:
             return await plain()
         return await around(numbers[-1], plain)
@@ -769,7 +770,11 @@ def expiring(seconds):
     """An authenticator whose credential expires seconds after each request.
     The expiry counts from the request, so the time a slow machine takes
     before the call does not use it up."""
-    return Authenticator(ContextMode(lambda: LOCAL.until(time.time() + seconds)))
+
+    def local_until():
+        return LOCAL.until(time.time() + seconds)
+
+    return Authenticator(ContextMode(local_until))
 
 
 def test_a_cancelled_call_leaves_nothing_on_the_loop(e2e_repo, looks):
@@ -870,8 +875,12 @@ def test_a_caller_without_the_view_permission_gets_the_refusal_and_no_look(
     stranger = PermissionContext(
         user="lucas", scopes=frozenset(), credential=CredentialKind.TICKET
     )
+
+    def stranger_identity():
+        return stranger
+
     workflow, tasks, serve_app = gated(
-        e2e_repo, Authenticator(ContextMode(lambda: stranger))
+        e2e_repo, Authenticator(ContextMode(stranger_identity))
     )
     session_id = workflow.session.session_id
     gate, batch = start_gated_batch(workflow, tasks)

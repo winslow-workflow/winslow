@@ -196,6 +196,10 @@ to show:
 from winslow.cache import DisplayStyle, WorkflowCache, entry
 
 
+def frame_as_text(frame):
+    return frame.to_string()
+
+
 class Forecast(WorkflowCache):
     @entry  # RAW is the default
     def conditions(self): ...
@@ -203,7 +207,7 @@ class Forecast(WorkflowCache):
     @entry(display_style=DisplayStyle.TREE)
     def alerts(self): ...
 
-    @entry(display_style=lambda frame: frame.to_string())
+    @entry(display_style=frame_as_text)
     def readings(self): ...
 ```
 

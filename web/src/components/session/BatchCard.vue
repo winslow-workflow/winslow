@@ -8,20 +8,13 @@ import {
   ACTIVE_BATCH_STATUSES,
   PASSING_STATUSES,
   PROBLEMATIC_STATUSES,
+  batchPills,
   batchVariant,
   statusLabel,
 } from '@/protocol/status'
 import { NO_PERMISSION_MESSAGE } from '@/protocol/messages'
 import { useSessionScope } from '@/stores/inject'
 import { recordKey } from '@/stores/session'
-
-// (batch option name, pill label, css class) of the header pills.
-const FLAG_PILLS: [string, string, string][] = [
-  ['dry_run', 'dry run', 'dry-run'],
-  ['force_run', 'force run', 'force-run'],
-  ['force_success', 'force success', 'force-success'],
-  ['disable_concurrency', 'disable concurrency', 'disable-concurrency'],
-]
 
 export interface RecordRowView {
   key: string
@@ -108,9 +101,7 @@ const summary = computed(() => {
   return { completed, problematic, total: statuses.length }
 })
 
-const pills = computed(() =>
-  FLAG_PILLS.filter(([name]) => props.batch.options?.[name]).map(([, label, css]) => ({ label, css })),
-)
+const pills = computed(() => batchPills(props.batch.options ?? {}))
 
 // A stop needs the permission that could have submitted the batch.
 const stoppable = computed(

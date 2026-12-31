@@ -36,8 +36,12 @@ class StockCounted(Constraint):
     The test writes the "stock" marker to let it pass."""
 
     def apply(self, task):
+
+        def has_no_stock():
+            return "stock" not in task.target
+
         self.reject_if(
-            lambda: "stock" not in task.target,
+            has_no_stock,
             "the stock is not counted",
             context={"missing": ["stock"]},
         )

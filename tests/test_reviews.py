@@ -686,7 +686,11 @@ def test_write_review_checks_its_arguments_and_refuses_a_second_writer(
 
     first = reviewer.write_review({story.key(CHAPTERS[0]): [FAILURE]}, fingerprints)
     # A second writer that still sees no round.
-    monkeypatch.setattr(ReviewFolder, "last_round", property(lambda self: 0))
+
+    def zero(self):
+        return 0
+
+    monkeypatch.setattr(ReviewFolder, "last_round", property(zero))
     with pytest.raises(ReviewCycleError, match="another writer wrote it first"):
         reviewer.write_review({}, fingerprints)
     assert sorted(p.name for p in first.parent.iterdir()) == ["review-1"]
@@ -714,7 +718,11 @@ def test_a_fingerprint_that_is_not_text_is_refused(project, monkeypatch):
     story = Story(project)
     passing(story, "check-facts")
     chapter = type(story[CHAPTERS[0]])
-    monkeypatch.setattr(chapter, "review_fingerprint", lambda self: 3)
+
+    def numeric_fingerprint(self):
+        return 3
+
+    monkeypatch.setattr(chapter, "review_fingerprint", numeric_fingerprint)
 
     with pytest.raises(ReviewCycleError, match="returned 3, which is not text"):
         story["check-facts"].get_fingerprints()
@@ -1127,9 +1135,11 @@ def test_a_typed_change_asks_only_the_reviewers_of_its_type(project):
     ]
     # A project that reads the folders by path reads the same rule.
     folders = [story[r].review_folder.path for r in TYPED]
-    edges = producer_edges(
-        folders, section.identity_key, lambda *change: True, section.content_types
-    )
+
+    def accept(*change):
+        return True
+
+    edges = producer_edges(folders, section.identity_key, accept, section.content_types)
     fingerprint_now = section.review_fingerprint()
     assert [edge.types for edge in edges] == [frozenset({"wording"})]
     assert review_passed(
@@ -1490,12 +1500,15 @@ def test_a_check_with_no_new_round_parses_no_file(project, monkeypatch):
     first = story.statuses("check", *TYPED, AUDIT)
     parsed = []
     read = review_files.ReviewFile.read.__func__
+
+    def recorded_read(cls, path, number):
+        parsed.append(path)
+        return read(cls, path, number)
+
     monkeypatch.setattr(
         review_files.ReviewFile,
         "read",
-        classmethod(
-            lambda cls, path, number: parsed.append(path) or read(cls, path, number)
-        ),
+        classmethod(recorded_read),
     )
 
     assert story.statuses("check", *TYPED, AUDIT) == first
@@ -1620,7 +1633,11 @@ def test_a_declared_change_with_no_type_asks_every_reviewer_but_its_author(proje
     assert [(e.types, e.accepted) for e in served.edges] == [((), True)]
     # A project that reads the folders by path reads the same rule.
     style, facts = (story[r].review_folder.path for r in ("check-style", "check-facts"))
-    edges = producer_edges([facts, style], key, lambda *change: True, ())
+
+    def accept(*change):
+        return True
+
+    edges = producer_edges([facts, style], key, accept, ())
     now = story[CHAPTERS[0]].review_fingerprint()
     assert review_passed(style, key, now, edges, None)
     assert not review_passed(style, key, now, edges, None, True)
@@ -1716,7 +1733,11 @@ def test_typed_failures_with_a_change_ask_the_producer_whatever_the_attribute(
 def test_winslow_reads_the_getter_and_not_the_attribute(project, monkeypatch):
     story = reviewed_chapters(project)
     style = type(story["check-style"])
-    monkeypatch.setattr(style, "get_reviews_own_changes", lambda self: True)
+
+    def reviews_own_changes(self):
+        return True
+
+    monkeypatch.setattr(style, "get_reviews_own_changes", reviews_own_changes)
     assert style.reviews_own_changes is False
 
     declare_by(story, "check-style", CHAPTERS[0], "reworded")

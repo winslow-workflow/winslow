@@ -41,11 +41,15 @@ def report_regions(cfg):
     return cfg.regions
 
 
+def days_of(cfg):
+    return list(range(1, cfg.days + 1))
+
+
 class FetchDay(MarkerTask):
     """One instance per day. The values come from the workflow config. The self
     dependency with depends_on chains each day to the day before it."""
 
-    day = Parameter(values=lambda cfg: list(range(1, cfg.days + 1)))
+    day = Parameter(values=days_of)
     dependencies = "self"
 
     def depends_on(self, task):

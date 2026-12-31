@@ -454,16 +454,24 @@ def test_the_cache_surface_loads_and_clears(port):
 
     ack = lane.load_cache_entries(entries=(("weather", "forecast"),))
     assert ack.accepted, ack.reason
+
+    def forecast_is_warm():
+        return lane.cache_value("weather", "forecast").state == "warm"
+
     wait_for(
-        lambda: lane.cache_value("weather", "forecast").state == "warm",
+        forecast_is_warm,
         "the forecast entry never warmed",
     )
     assert "ATHENS" in lane.cache_value("weather", "forecast").rendered
 
     ack = lane.clear_cache_entries(entries=(("weather", "forecast"),))
     assert ack.accepted, ack.reason
+
+    def forecast_is_cold():
+        return lane.cache_value("weather", "forecast").state == "cold"
+
     wait_for(
-        lambda: lane.cache_value("weather", "forecast").state == "cold",
+        forecast_is_cold,
         "the forecast entry never cleared",
     )
 
@@ -473,13 +481,17 @@ def test_an_ended_session_refuses_the_live_surface(port):
     lane = port.session(row.session_id)
     ack = lane.end_session()
     assert ack.accepted, ack.reason
-    wait_for(
-        lambda: (
+
+    def session_has_ended():
+        return (
             next(
                 (r for r in port.sessions() if r.session_id == row.session_id), None
             ).status
             == "ENDED"
-        ),
+        )
+
+    wait_for(
+        session_has_ended,
         "the session never ended",
     )
     refused = lane.run_tasks(keys=("anything",))

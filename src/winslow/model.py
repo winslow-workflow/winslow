@@ -10,7 +10,7 @@ from_batch. A constructor that needs core machinery imports it inside the
 method, so this module imports nothing from winslow at module level."""
 
 import copy
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, fields, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Optional
@@ -215,9 +215,11 @@ class TaskInfo:
         return ", ".join(self.groups) if self.groups else None
 
     @classmethod
-    def from_stored(cls, key, label, index, task=None):
+    def from_stored(cls, key, label, index, task=None, parameters=None):
         """The stub of a task in a stored batch, from the live task when the
-        workflow still has it. The label is the one the batch stored."""
+        workflow still has it. The label is the one the batch stored. The
+        stored parameters serve a task that the workflow no longer has: the
+        key of a live task fixes its parameters."""
         if task is not None:
             return replace(cls.from_task(task), label=label)
         return cls(
@@ -229,6 +231,7 @@ class TaskInfo:
             is_noop=False,
             task_class="",
             index=index,
+            parameters=parameters,
         )
 
     @classmethod
@@ -496,6 +499,11 @@ class TaskOutcome:
     # The structured data that the task signal gave beside its message: a dict
     # of JSON values. The value is None when the signal gave no context.
     signal_context: dict | None = None
+    # The version of the code that ran the task (see the CODE_VERSION setting).
+    code_version: str | None = None
+    # The parameters of the task as {name: display value}. None for a task
+    # with no parameters (see TaskInfo.parameters).
+    parameters: dict | None = None
 
     @classmethod
     def from_record(cls, status, record):
@@ -508,6 +516,8 @@ class TaskOutcome:
             signal_message=note.message,
             # A copy, so a change by the reader does not reach the record.
             signal_context=copy.deepcopy(note.context),
+            code_version=record.code_version,
+            parameters=copy.copy(record.info.parameters),
         )
 
 
@@ -522,11 +532,15 @@ def task_outcomes(store):
 def stored_outcomes(store):
     """{identity key: the outcome as plain values} of one execution record
     store, for the batch record (see BatchRecord.outcomes): the fields of
-    TaskOutcome, plus the phase timeline of the task under phases, one item
-    per PhaseInfo in execution order."""
+    TaskOutcome, the name, the index and is_noop of TaskInfo, and the phase
+    timeline of the task under phases, one item per PhaseInfo in execution
+    order."""
     return {
         key: {
             **asdict(TaskOutcome.from_record(status, store.get_record(key))),
+            "name": store.get_record(key).info.name,
+            "index": store.get_record(key).info.index,
+            "is_noop": store.get_record(key).info.is_noop,
             "phases": [
                 asdict(PhaseInfo.from_span(span))
                 for span in store.get_record(key).phases
@@ -754,6 +768,28 @@ class SessionSnapshot:
 
 
 @dataclass(frozen=True)
+class ConstraintInfo:
+    """One constraint of a phase, or the hook of the task (see ConstraintSpan)."""
+
+    name: str
+    started_at: float
+    completed_at: float
+    duration: float
+    # passed, rejected or errored (see ConstraintResult).
+    result: str
+
+    @classmethod
+    def from_span(cls, span):
+        return cls(
+            name=span.name,
+            started_at=span.started_at.timestamp(),
+            completed_at=span.completed_at.timestamp(),
+            duration=span.duration,
+            result=span.result.value,
+        )
+
+
+@dataclass(frozen=True)
 class PhaseInfo:
     """One entry of a record's phase timeline (see PhaseSpan)."""
 
@@ -761,6 +797,10 @@ class PhaseInfo:
     started_at: float
     completed_at: float | None
     duration: float | None
+    constraint_spans: tuple[ConstraintInfo, ...] = ()
+    # The TaskStatus name at the end of the phase. None while the phase runs, and
+    # for a batch from an older winslow.
+    status: str | None = None
 
     @classmethod
     def from_span(cls, span):
@@ -769,7 +809,21 @@ class PhaseInfo:
             started_at=span.started_at.timestamp(),
             completed_at=(span.completed_at.timestamp() if span.completed_at else None),
             duration=span.duration,
+            constraint_spans=tuple(
+                ConstraintInfo.from_span(c) for c in span.constraint_spans
+            ),
+            status=span.status.name if span.status else None,
         )
+
+    @classmethod
+    def from_stored(cls, phase):
+        """The entry of one stored phase. A batch from an older winslow has no
+        constraint spans. A field that this winslow does not know is dropped
+        (see BatchRecord.from_stored)."""
+        known = {field.name for field in fields(cls)}
+        spans = tuple(ConstraintInfo(**c) for c in phase.get("constraint_spans", ()))
+        own = {name: value for name, value in phase.items() if name in known}
+        return cls(**{**own, "constraint_spans": spans})
 
 
 def _as_tuples(value):
@@ -827,7 +881,7 @@ class RecordDetail:
                     "source": source,
                 }
             ),
-            phases=tuple(PhaseInfo(**phase) for phase in detail["phases"]),
+            phases=tuple(PhaseInfo.from_stored(phase) for phase in detail["phases"]),
             transient_snapshots=detail["transient_snapshots"],
             cache_snapshots={
                 phase: tuple(

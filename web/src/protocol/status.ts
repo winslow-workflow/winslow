@@ -141,3 +141,17 @@ export function sessionVariant(status: string | null | undefined): Variant {
       return 'secondary'
   }
 }
+
+// (batch option name, pill label, css class) of the option pills of a batch.
+const FLAG_PILLS = [
+  ['dry_run', 'dry run', 'dry-run'],
+  ['force_run', 'force run', 'force-run'],
+  ['force_success', 'force success', 'force-success'],
+  ['disable_concurrency', 'disable concurrency', 'disable-concurrency'],
+] as const
+
+type BatchFlags = Partial<Record<(typeof FLAG_PILLS)[number][0], unknown>>
+
+export function batchPills(options: BatchFlags): { label: string; css: string }[] {
+  return FLAG_PILLS.filter(([name]) => options[name]).map(([, label, css]) => ({ label, css }))
+}

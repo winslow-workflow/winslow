@@ -74,6 +74,7 @@ The values:
 |---|---|---|
 | `ENV` | `"local"` | the environment name, `self.env` on a task and a workflow |
 | `SERVICE_NAME` | `"winslow"` | the name of the deployment, in the MCP server name and the headers |
+| `CODE_VERSION` | `None` | the version of the deployed code, for example a git hash. Each task outcome in history keeps the value it ran with |
 | `ENV_COLORS` | [the color table](serve.md#the-environment-color) | the header color per environment name |
 | `STATE_DIR`, `CACHE_DIR`, `LOG_DIR`, `REVIEWS_DIR` | `.winslow/{env}/state`, `.winslow/{env}/cache`, `.winslow/{env}/logs`, `.winslow/{env}/reviews` | the directories, relative to the working directory. `{env}` resolves to `ENV`, so each environment keeps its own sessions, caches, logs and reviews |
 | `STATE_WRITE_RETRY_DELAYS` | `(0.5, 2, 8, 30)` | the waits in seconds before each new attempt of a failed state write (see [Sessions](sessions.md#the-records)) |
@@ -86,7 +87,7 @@ The values:
 | `HUB_LOG_LINES` | `True` | the latest log line of each task in the [status hub](serve.md#watch-the-servers-of-other-machines) |
 | `AUTH_POLICY_FILE`, `AUTH_TOKENS_FILE` | `.winslow/policy.toml`, `.winslow/tokens` | the policy and the tokens |
 | `AUTH_TICKET_SECRET`, `SERVE_PUBLIC_URL` | `None` | the ticket secret and the audience of every ticket |
-| `SERVE_ORIGINS` | `()` | the browser origins the websocket endpoint accepts |
+| `SERVE_ORIGINS` | `()` | the browser origins the websocket and the performance endpoint accept |
 | `MCP_WAIT_LIMIT` | `240` | the cap in seconds on the `wait` of the MCP tool [`batch`](serve.md#the-mcp-endpoint) |
 | `AUTH_MAX_CONNECTION` | `3600` | the seconds a credential holds a socket |
 | `AUTH_OPEN` | `False` | the development switch: every connection passes with every permission |

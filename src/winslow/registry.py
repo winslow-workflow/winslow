@@ -1,4 +1,5 @@
 import collections
+from operator import attrgetter, methodcaller
 
 from winslow._base import _Base
 from winslow.util import get_is_abstract, to_tuple, iter_dir_modules, classes_in_module
@@ -43,8 +44,8 @@ class Registry(_Base):
 
         # target, key getter, is_strict
         return [
-            (self._name_registry, lambda obj: obj.get_name(), True),
-            (self._classname_registry, lambda obj: obj.__name__, False),
+            (self._name_registry, methodcaller("get_name"), True),
+            (self._classname_registry, attrgetter("__name__"), False),
         ]
 
     def _register_strict(self, key, value, target):

@@ -50,6 +50,14 @@ class TaskTags(Widget):
                 yield Label(name, classes=f"tag {name}")
 
 
+def _last_verified(task_info):
+    return format_verification(task_info.checked_at, task_info.effective_ttl)
+
+
+def _parameters(task_info):
+    return Pretty(task_info.parameters) if task_info.parameters else None
+
+
 class TaskSummary(Widget):
     task_info = reactive(None)
 
@@ -59,12 +67,8 @@ class TaskSummary(Widget):
         "task": "label",
         "groups": "groups_readable",
         "class": "task_class",
-        "last verified": lambda task_info: format_verification(
-            task_info.checked_at, task_info.effective_ttl
-        ),
-        "parameters": lambda task_info: (
-            Pretty(task_info.parameters) if task_info.parameters else None
-        ),
+        "last verified": _last_verified,
+        "parameters": _parameters,
     }
 
     async def on_mount(self):

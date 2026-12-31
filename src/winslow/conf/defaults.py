@@ -9,6 +9,9 @@ ENV = "local"
 # The name of this deployment: the MCP server is `<SERVICE_NAME>-<ENV>`, the
 # header of every client shows both, and the tracer takes it as its service.
 SERVICE_NAME = "winslow"
+# The version of the deployed code, for example a git hash or an image tag.
+# Each task execution keeps the value it ran with (see ExecutionRecord).
+CODE_VERSION = None
 ENV_COLORS = {
     "prod": "red",
     "uat": "gold",

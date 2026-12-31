@@ -18,9 +18,10 @@ def test_a_lapsed_ttl_flips_the_status_live(e2e_repo, state_store, mode, monkeyp
     run_batch(workflow, [alpha])
     assert workflow.store[alpha] in (S.COMPLETED, S.STALE)
 
-    assert workflow.store.wait_for_state(
-        lambda: workflow.store[alpha] is S.STALE, timeout=5
-    )
+    def alpha_is_stale():
+        return workflow.store[alpha] is S.STALE
+
+    assert workflow.store.wait_for_state(alpha_is_stale, timeout=5)
     # The flip never persists: the snapshot keeps the real outcome.
     entry = workflow.load_snapshot(alpha.identity_key)
     assert entry.status == S.COMPLETED.name

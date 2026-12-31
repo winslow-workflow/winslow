@@ -183,6 +183,10 @@ class Action(Call):
         """The value of one submit, from the arguments in call order."""
         return self._value_class(**self.bind(args, kwargs))
 
+    def _declaration_of(self, action):
+        """The getter of the spec property of each value (see _value_class)."""
+        return self
+
     @cached_property
     def _value_class(self):
         """A frozen dataclass of the declared fields that carries its
@@ -194,7 +198,7 @@ class Action(Call):
             f"{self.title}Action",
             self.declared_fields(),
             namespace={
-                "spec": property(lambda action, spec=self: spec),
+                "spec": property(self._declaration_of),
                 "__pydantic_config__": {"extra": "forbid"},
             },
             frozen=True,

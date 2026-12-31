@@ -148,7 +148,11 @@ def test_the_status_ladders_match_in_both_modes(e2e_repo, mode):
 class Conditional(Constraint):
     def apply(self, task):
         self.reject_if(task.value, "by value")
-        self.reject_if(lambda: task.called, "by callable")
+
+        def was_called():
+            return task.called
+
+        self.reject_if(was_called, "by callable")
         return True
 
 
@@ -300,8 +304,16 @@ def test_a_rejection_in_is_eligible_stops_with_direction():
 def test_a_rejection_in_a_runtime_hook_errors_the_task_with_direction(e2e_repo, caplog):
     workflow, session, registry = registered(e2e_repo, "my-actions")
     task = by_name(workflow)["NeedsApproval"]
-    task.check = lambda: False
-    task.can_run = lambda: Refuses(workflow.workflow_config).apply(task)
+
+    def is_not_done():
+        return False
+
+    task.check = is_not_done
+
+    def refuses():
+        return Refuses(workflow.workflow_config).apply(task)
+
+    task.can_run = refuses
 
     with caplog.at_level(logging.ERROR):
         outcomes = run_tasks(workflow, session, "NeedsApproval")

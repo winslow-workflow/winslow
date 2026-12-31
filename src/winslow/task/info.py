@@ -5,7 +5,7 @@ TaskInfo.from_task imports these helpers at call time."""
 import inspect
 import os
 from dataclasses import replace
-from functools import cached_property, lru_cache
+from functools import cached_property, lru_cache, partial
 
 from winslow.model import NOT_EVALUATED, SourceNode
 from winslow.protection import MASKED, is_protected
@@ -283,11 +283,11 @@ def _attribute_sections(task, root_dir=None, evaluate=False):
     table of the instance attributes."""
     class_attrs, properties, cached = _classify_members(task)
     ambiguous = _ambiguous_names(k for k in type(task).__mro__ if k is not object)
-    label = lambda klass: _origin_label(klass, ambiguous, root_dir)
-    by_source_name = lambda kv: (
-        label(kv[1][0]),
-        kv[0],
-    )  # (name, (klass, val)) -> (label, name)
+    label = partial(_origin_label, ambiguous=ambiguous, root_dir=root_dir)
+
+    def by_source_name(member):
+        name, (klass, _) = member
+        return label(klass), name
 
     sections = [
         (

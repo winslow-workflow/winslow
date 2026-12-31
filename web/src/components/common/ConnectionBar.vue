@@ -29,10 +29,13 @@ const stateVariant = computed(() => {
     <span v-if="connection.env" class="env-badge me-3">{{ connection.env }}</span>
     <ul class="navbar-nav me-auto">
       <li class="nav-item">
-        <RouterLink class="nav-link" to="/">Dashboard</RouterLink>
+        <RouterLink class="nav-link" exact-active-class="active" to="/">Dashboard</RouterLink>
+      </li>
+      <li class="nav-item">
+        <RouterLink class="nav-link" active-class="active" :to="{ name: 'performance' }">Performance</RouterLink>
       </li>
     </ul>
-    <span class="text-secondary small me-3 mono">{{ connection.url }}</span>
+    <span class="text-secondary small me-3 mono text-truncate" :title="connection.url">{{ connection.url }}</span>
     <span v-if="connection.user" class="small me-2">{{ connection.user }}</span>
     <BBadge :variant="stateVariant">{{ connection.state }}</BBadge>
   </nav>

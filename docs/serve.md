@@ -201,10 +201,12 @@ winslow serve --host 0.0.0.0 --port 9000   # reachable from other hosts
 winslow serve --endpoints ws web mcp       # adds the MCP endpoint at /mcp
 winslow serve --endpoints ws               # the websocket alone, no page at /
 winslow serve --endpoints mcp              # MCP only
+winslow serve --endpoints ws web api       # adds the performance history at /api/performance
 ```
 
 The endpoints are `ws`, the websocket the terminal and the web UI talk to, `web`, the browser UI
-at `/`, and `mcp`. The default is `ws web`.
+at `/`, `mcp`, and `api`, the [performance history](#the-performance-endpoint) over REST. The default is
+`ws web`.
 
 The engine reads the workflows of the working directory, like `winslow run`. At startup it
 rebuilds every open manifest of the state directory, so the sessions of a dead process come back
@@ -321,6 +323,13 @@ and events: the start form, the session rows, the task list with run and check, 
 Caches tabs, the task and cache detail views, and the session log. It connects to the websocket of
 its own origin, and the server lists that origin itself, so a loopback bind needs no configuration.
 
+The Performance tab shows the times and the errors of the stored batches, from the
+[performance endpoint](#the-performance-endpoint) of the same server. It lists the tasks of a workflow with
+their median check, run and full time and their error rate, for the picked identifiers and dates. A task
+opens to its past batches, in the picked order, and a batch opens to a timeline of its phases and
+constraints. A step that takes 1.5 times its usual time or more is highlighted. The URL holds the workflow,
+the identifiers, the dates and the order, so a link opens the same view.
+
 A front application that embeds the page sets `window.WINSLOW` before the app script loads:
 
 ```html
@@ -350,7 +359,7 @@ file says what each one may do. The server reads these from its [settings module
 | `AUTH_TOKENS_FILE` | the per-user tokens, as hashes. Default `.winslow/tokens` |
 | `AUTH_TICKET_SECRET` | the secret that signs the tickets, 32 bytes or more (`openssl rand -base64 32`) |
 | `SERVE_PUBLIC_URL` | the URL clients reach the server on, the audience of every ticket. Required with the secret |
-| `SERVE_ORIGINS` | the browser origins the websocket endpoint accepts, a tuple |
+| `SERVE_ORIGINS` | the browser origins the websocket and the performance endpoint accept, a tuple |
 | `AUTH_OPEN` | `True` passes every connection with every permission, for development |
 | `CREDENTIALS_FILE` | on the client: the credential file of the person. Default `~/.config/winslow/credentials.toml` |
 
@@ -634,6 +643,55 @@ code that names the refusal class:
 After `hello_ok` the client subscribes to sessions and submits actions over the same socket.
 `winslow.protocol.frames` declares every frame, and `winslow.client.websocket` is the reference
 client.
+
+## The performance endpoint
+
+`--endpoints ws web api` serves the times and the errors of the stored batches as JSON. The state store
+answers the queries, so `STATE_STORE` names a backend with the performance reads (see
+[Another backend](sessions.md#another-backend)).
+
+```
+GET /api/performance/workflows
+GET /api/performance/tasks?workflow=&parameters=&since=&until=
+GET /api/performance/batches?workflow=&task=&parameters=&since=&until=&order=&direction=&limit=&offset=
+GET /api/performance/steps?workflow=&batch=&task=
+```
+
+| path | answer |
+|---|---|
+| `workflows` | the workflows with stored batches, each with the distinct `parameters` of its sessions |
+| `tasks` | one row per task of the workflow, in run order |
+| `batches` | one row per batch that holds the task, and the `total` over all pages |
+| `steps` | the phases and the constraints of the task in one batch, and the `usual` time of each |
+
+`parameters` is a JSON object that selects the sessions with exactly these workflow parameters. `since`
+and `until` are ISO 8601 times with an offset, both included, and compare with the creation time of the
+batch. `order` is `created_at`, `check_seconds`, `run_seconds`, `full_seconds` or `error_rate`, and
+`direction` is `asc` or `desc`. The default is the newest batch first. `limit` is 50 by default and 500 at most.
+
+The rows of `tasks` and `batches` share these fields:
+
+| field | value |
+|---|---|
+| `executions` | the number of task executions |
+| `check_seconds` | the median of every check: before a run, after a run and alone |
+| `run_seconds` | the median of every run |
+| `full_seconds` | the median of the phase total of each execution: gates, checks and run |
+| `attempts` | the executions with at least one phase, in batches without `dry_run` |
+| `errors` | the attempts in which a phase raised |
+| `error_rate` | `errors` out of `attempts` |
+
+`usual` holds the median over every stored batch of the same workflow and parameters. An entry with a null
+`constraint` is the time of the whole phase.
+
+A request sends its credential as a bearer header, and needs `view_task` on the workflow. The history of a
+workflow that the engine no longer collects needs `*:view_task`. `workflows` lists the ones the credential
+can view:
+
+```bash
+curl -H "Authorization: Bearer $TOKEN" \
+  "https://build-host/api/performance/tasks?workflow=etl&since=2026-01-01T00:00:00Z"
+```
 
 ## The MCP endpoint
 

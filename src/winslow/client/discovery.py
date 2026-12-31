@@ -4,6 +4,7 @@ module needs psutil, which the connect extra installs."""
 import argparse
 import signal
 from dataclasses import dataclass, field
+from operator import attrgetter
 from pathlib import Path
 
 import psutil
@@ -85,7 +86,11 @@ def _server(process):
         # does. The command line names the port, and an embedding program can
         # leave it out.
         port = serve_port(process.info["cmdline"])
-        found = min(listeners, key=lambda c: (c.laddr.port != port, c.fd))
+
+        def by_port(connection):
+            return connection.laddr.port != port, connection.fd
+
+        found = min(listeners, key=by_port)
         return Server.from_process(process, found.laddr)
     except psutil.Error:
         # The process stopped during the scan, or it belongs to another user.
@@ -103,7 +108,7 @@ def find_servers():
     # server started first, so its entry overwrites the ones of its children.
     latest_first = sorted(
         (server for server in found if server is not None),
-        key=lambda server: (server.started_at, server.pid),
+        key=attrgetter("started_at", "pid"),
         reverse=True,
     )
     return tuple({server.url: server for server in latest_first}.values())

@@ -12,6 +12,7 @@ from winslow.constraints import (
     ClassConstraint,
     _ConstraintBase,
 )
+from winslow.constraint_spans import timed_constraint
 from winslow.util import to_tuple, safe_repr, flatten
 from winslow.logger import LOGGER, TASK_LOGGER_NAME, get_task_dispatcher
 from winslow.conf import settings
@@ -503,7 +504,10 @@ class Task(_ParameterizationBase):
         # converted.
         constraints = self._constraint_instances[ctype]
         with _rejection_as_signal(ctype):
-            return all(c(self) for c in constraints)
+            return all(
+                timed_constraint(type(c).__name__, partial(c, self))
+                for c in constraints
+            )
 
     def _evaluate_is_eligible(self):
         return (
@@ -552,10 +556,14 @@ class Task(_ParameterizationBase):
         )
 
     def _evaluate_can_run(self):
-        return all(gate() for _, gate in self._runnability_gates())
+        return all(
+            timed_constraint(name, gate) for name, gate in self._runnability_gates()
+        )
 
     def _evaluate_can_check(self):
-        return self._check_constraints(ConstraintType.CHECKABILITY) and self.can_check()
+        return self._check_constraints(
+            ConstraintType.CHECKABILITY
+        ) and timed_constraint("can_check", self.can_check)
 
     def _evaluate_check(self):
         constraints = self._constraint_instances[ConstraintType.SUCCESS]
@@ -570,7 +578,7 @@ class Task(_ParameterizationBase):
             )
         result = self._check_constraints(ConstraintType.SUCCESS)
         if self._check_overridden:
-            result = result and self.check()
+            result = result and timed_constraint("check", self.check)
         return result
 
     def run(self):

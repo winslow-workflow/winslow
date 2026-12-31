@@ -7,6 +7,7 @@ import socket
 import subprocess
 import sys
 import time
+from functools import partial
 
 from winslow.client.websocket import RemoteAppClient
 
@@ -77,7 +78,7 @@ def test_a_sigterm_lands_the_close_record_of_the_running_batch(tmp_path):
         stderr=subprocess.DEVNULL,
     )
     try:
-        wait_until(lambda: accepts_connections(port), "the server did not start")
+        wait_until(partial(accepts_connections, port), "the server did not start")
         client = RemoteAppClient(f"ws://127.0.0.1:{port}").connect()
         try:
             created = client.create_session(workflow="slow")

@@ -4,6 +4,7 @@ the CLI writes."""
 import os
 import tempfile
 import tomllib
+from operator import attrgetter
 from pathlib import Path
 from types import MappingProxyType
 
@@ -124,7 +125,7 @@ class FileTokenStore(FileSnapshot):
         return f"{record.token_hash} {record.user} {record.created_at!r} {expires}"
 
     def _write(self, records):
-        ordered = sorted(records.values(), key=lambda r: r.created_at)
+        ordered = sorted(records.values(), key=attrgetter("created_at"))
         _write_text(self.path, "".join(f"{self._encode(r)}\n" for r in ordered))
         self._stamp = self.path.stat().st_mtime_ns
         self._value = records
@@ -137,20 +138,21 @@ class FileTokenStore(FileSnapshot):
         # The file may hold lines of another writer too: the next read parses it.
         self._stamp = None
 
-    def _drop(self, matches):
-        """Publish the file without the records that match. Return the count."""
+    def _drop(self, field, value):
+        """Publish the file without the records that have the value in the field.
+        Return the count."""
         records = self.load()
-        kept = {h: r for h, r in records.items() if not matches(r)}
+        kept = {h: r for h, r in records.items() if getattr(r, field) != value}
         if len(kept) < len(records):
             self._write(kept)
         return len(records) - len(kept)
 
     def remove(self, token_id):
-        return self._drop(lambda r: r.token_id == token_id) == 1
+        return self._drop("token_id", token_id) == 1
 
     def remove_where(self, user):
-        return self._drop(lambda r: r.user == user)
+        return self._drop("user", user)
 
     def list(self, user=None):
-        records = sorted(self.load().values(), key=lambda r: r.created_at)
+        records = sorted(self.load().values(), key=attrgetter("created_at"))
         return tuple(r for r in records if user is None or r.user == user)

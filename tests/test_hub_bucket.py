@@ -317,22 +317,27 @@ def test_a_serve_process_publishes_its_batch_and_removes_its_object(e2e_repo, fa
     try:
         gate, batch = start_gated_batch(workflow, tasks)
         label = str(tasks["Gated"])
-        wait_for(
-            lambda: label in [t.label for s in published() for t in s.running],
-            "the running task never arrived",
-        )
+
+        def is_running():
+            return label in [t.label for s in published() for t in s.running]
+
+        def is_idle():
+            sessions = published()
+            return sessions and not sessions[0].is_busy
+
+        def is_gone():
+            return not fake.objects
+
+        wait_for(is_running, "the running task never arrived")
         (server,) = reader.servers
         assert server.server.label == f"book @{socket.gethostname()}"
         assert server.is_busy and server.runs_in(socket.gethostname(), {os.getpid()})
         gate.set()
         assert batch.join(20)
-        wait_for(
-            lambda: published() and not published()[0].is_busy,
-            "the end of the batch never arrived",
-        )
+        wait_for(is_idle, "the end of the batch never arrived")
         # The session ends: the server has nothing to show.
         workflow.session.end()
-        wait_for(lambda: not fake.objects, "the object stayed")
+        wait_for(is_gone, "the object stayed")
     finally:
         if gate is not None:
             gate.set()
@@ -344,8 +349,12 @@ def test_a_serve_process_publishes_its_batch_and_removes_its_object(e2e_repo, fa
 def publisher(fake, monkeypatch):
     """A publisher whose sessions the test sets, without its thread."""
     made = StatusPublisher(bucket_of(fake), FakeClient(), status())
+
+    def nothing(*args):
+        pass
+
     made._follower = SimpleNamespace(
-        sessions=(session(a=S.RUNNING),), follow=lambda *_: None, close=lambda: None
+        sessions=(session(a=S.RUNNING),), follow=nothing, close=nothing
     )
     return made
 
@@ -419,8 +428,10 @@ def test_an_object_the_key_cannot_read_becomes_a_note():
     def refuse(key):
         raise BucketRefused("no permission")
 
-    stored = StoredObject("servers/x.json", "e", 1.0)
-    reader = HubReader(SimpleNamespace(list=lambda prefix: (stored,), get=refuse))
+    def list_stored(prefix):
+        return (StoredObject("servers/x.json", "e", 1.0),)
+
+    reader = HubReader(SimpleNamespace(list=list_stored, get=refuse))
     reader.poll()
     assert [server.note for server in reader.servers] == ["no permission"]
 

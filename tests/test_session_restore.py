@@ -9,6 +9,7 @@ from dataclasses import asdict, replace
 import pytest
 
 from winslow.client.local import LocalSessionClient
+from winslow.conf import settings
 from winslow.constants import Mode
 from winslow.events import Origin, TaskStatusEvent
 from winslow.runner.execution import ExecutionStatus
@@ -19,8 +20,8 @@ from winslow.task.status import PASSING_STATUSES, SNAPSHOT_STATUSES, TaskStatus 
 from harness import open_batches, build_workflow, by_name, run_batch
 
 
-def start_session(e2e_repo, state_store, mode, session_id=None):
-    workflow = build_workflow(e2e_repo, "my-workflow", mode)
+def start_session(e2e_repo, state_store, mode, session_id=None, name="my-workflow"):
+    workflow = build_workflow(e2e_repo, name, mode)
     session = Session(workflow, session_id=session_id)
     workflow.check_pipeline_eligibility()
     workflow.init_state(state_store, origin="test")
@@ -249,7 +250,11 @@ def test_a_now_ineligible_task_is_not_restored(e2e_repo, state_store, mode):
     first = build_workflow(e2e_repo, "my-workflow", mode)
     ineligible = by_name(first)["Ineligible"]
     with pytest.MonkeyPatch.context() as patcher:
-        patcher.setattr(type(ineligible), "is_eligible", lambda self: True)
+
+        def always_eligible(self):
+            return True
+
+        patcher.setattr(type(ineligible), "is_eligible", always_eligible)
         session = Session(first)
         first.check_pipeline_eligibility()
         first.init_state(state_store, origin="test")
@@ -312,7 +317,11 @@ def test_seeding_writes_nothing_back_to_the_snapshots(e2e_repo, state_store, mod
     )
 
 
-def restored_clients(e2e_repo, state_store, prepare=lambda session: None):
+def leave_as_is(session):
+    """The default preparation of restored_clients: no change."""
+
+
+def restored_clients(e2e_repo, state_store, prepare=leave_as_is):
     """The client of a session that ran one batch, and the client of its restore."""
     first, session = died_mid_flight(e2e_repo, state_store, Mode.TUI)
     first.persistence_listener.flush()
@@ -387,3 +396,46 @@ def test_a_batch_stored_without_outcomes_restores_with_no_task_rows(
     (batch,) = after.history()
     assert batch.tasks == {}
     assert batch.task_count == before.history()[0].task_count
+
+
+def test_a_restore_keeps_the_code_version_of_each_outcome(
+    e2e_repo, state_store, monkeypatch
+):
+    monkeypatch.setattr(settings, "CODE_VERSION", "3f9a1c2")
+
+    def deploy(session):
+        monkeypatch.setattr(settings, "CODE_VERSION", "77b0e4d")
+
+    _, after = restored_clients(e2e_repo, state_store, deploy)
+    (batch,) = after.history()
+    assert {task.code_version for task in batch.tasks.values()} == {"3f9a1c2"}
+
+
+def test_a_restore_keeps_the_parameters_of_each_outcome(e2e_repo, state_store):
+    workflow, session = start_session(e2e_repo, state_store, Mode.TUI, name="my-params")
+    run_batch(workflow)
+    workflow.persistence_listener.flush()
+    (record,) = state_store.load_batches(session.session_id)
+    by_label = {record.tasks[key]: key for key in record.outcomes}
+    matrix = by_label["matrix (eu, free)"]
+    assert record.outcomes[matrix]["parameters"] == {"region": "eu", "tier": "free"}
+    assert record.outcomes[by_label["collect"]]["parameters"] is None
+
+    # A task that a later version of the workflow no longer has.
+    state_store.save_batch(
+        replace(
+            record,
+            tasks={**record.tasks, "gone-1": "gone (eu)"},
+            outcomes={
+                **record.outcomes,
+                "gone-1": {**record.outcomes[matrix], "parameters": {"region": "eu"}},
+            },
+        )
+    )
+    restored, _ = start_session(
+        e2e_repo, state_store, Mode.TUI, session.session_id, name="my-params"
+    )
+    restored.seed_from_state()
+    (batch,) = LocalSessionClient(restored.session).history()
+    assert batch.tasks[matrix].parameters == {"region": "eu", "tier": "free"}
+    assert batch.tasks["gone-1"].parameters == {"region": "eu"}

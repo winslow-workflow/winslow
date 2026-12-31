@@ -6,7 +6,7 @@ import vueDevTools from 'vite-plugin-vue-devtools'
 import Components from 'unplugin-vue-components/vite'
 import { BootstrapVueNextResolver } from 'bootstrap-vue-next/resolvers'
 
-// The serve process the dev server proxies /ws to.
+// The serve process the dev server proxies /ws and /api to.
 const SERVE_URL = process.env.WINSLOW_WS ?? 'ws://127.0.0.1:8866'
 const SERVE_ORIGIN = SERVE_URL.replace(/^ws/, 'http')
 
@@ -30,6 +30,7 @@ export default defineConfig({
     // The filter help imports src/winslow/filter/syntax.md from the repo.
     fs: { allow: ['..'] },
     proxy: {
+      '/api': { target: SERVE_ORIGIN, changeOrigin: true },
       '/ws': {
         target: SERVE_URL,
         ws: true,

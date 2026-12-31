@@ -118,6 +118,10 @@ class UIPlugin(Registerable):
         raise NotImplementedError
 
 
+def _priority_and_name(plugin):
+    return plugin.priority, plugin.get_name()
+
+
 class UIPluginRegistry(BaseRegistry):
     """The plugins of one screen: the built-ins of its package, then the
     TUI_PLUGINS of the project. A plugin names the one it replaces by name."""
@@ -157,7 +161,7 @@ class UIPluginRegistry(BaseRegistry):
             raise PluginError(f"Plugin name clash: {name} already registered")
 
         self._plugins.append(cls)
-        self._plugins.sort(key=lambda p: (p.priority, p.get_name()))
+        self._plugins.sort(key=_priority_and_name)
 
     def register(self, cls):
         """The public API to register a plugin directly."""

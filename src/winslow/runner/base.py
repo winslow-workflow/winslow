@@ -550,11 +550,14 @@ class BaseRunner(_Base):
         short slices, so a stop request is noticed."""
         unchecked = [task for task in tasks if self.store[task] in _UNCHECKED_STATUSES]
         self._check_tasks(unchecked, batch_uuid)
-        is_settled = lambda: not any(self.store[t] in ACTIVE_STATUSES for t in tasks)
+        is_settled = partial(self._are_settled, tasks)
         while not self._stop_requested(batch_uuid) and not self.store.wait_for_state(
             is_settled, timeout=self.TASK_DEPENDENCY_STOP_POLL_SECONDS
         ):
             pass
+
+    def _are_settled(self, tasks):
+        return not any(self.store[task] in ACTIVE_STATUSES for task in tasks)
 
     def _blocked_on_producers(self, task, batch_uuid):
         """Block a reviewer when a producer that it reviews is not complete, and

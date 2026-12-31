@@ -68,8 +68,12 @@ The two rows and the two regions give four instances: `mixed ('a', 'x', 'eu')`, 
 The `values` argument also takes a function. Winslow calls it with the workflow config at startup:
 
 ```python
+def days_of(cfg):
+    return list(range(1, cfg.days + 1))
+
+
 class FetchDay(Task):
-    day = Parameter(values=lambda cfg: list(range(1, cfg.days + 1)))
+    day = Parameter(values=days_of)
 ```
 
 The option `--days 5` then gives five instances. The number of instances follows the config of the run.
@@ -137,9 +141,13 @@ Both forms also take a function for the rows, with the workflow config as the ar
 is one axis, like the zipped sequential parameters, and it crosses with the other axes as a product:
 
 ```python
+def paths(cfg):
+    return [("a", "x"), ("b", "y")]
+
+
 class Copy(Task):
     region = Parameter(values=["eu", "us"], param_style=ParameterStyle.PRODUCT)
-    src_dst = Parameter.from_tuple(lambda cfg: [("a", "x"), ("b", "y")])
+    src_dst = Parameter.from_tuple(paths)
 ```
 
 The two rows and the two regions give four instances: `copy ('eu', 'a', 'x')`, `copy ('eu', 'b', 'y')`,

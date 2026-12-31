@@ -8,7 +8,7 @@ class ParameterStyle(Enum):
 
 # The endpoints a serve process can open (see ServeApp). web is the browser
 # UI at /, which talks to ws.
-ENDPOINTS = ("ws", "web", "mcp")
+ENDPOINTS = ("ws", "web", "mcp", "api")
 DEFAULT_ENDPOINTS = ("ws", "web")
 
 # The seconds a stopping serve process gives its open connections, then its

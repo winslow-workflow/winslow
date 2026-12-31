@@ -148,12 +148,11 @@ def test_concurrent_global_initializations_populate_once(e2e_repo, fresh_global_
     set_global_cache_registry(registry)
 
     containers = []
-    threads = [
-        threading.Thread(
-            target=lambda: containers.append(initialize_global_cache(Namespace()))
-        )
-        for _ in range(4)
-    ]
+
+    def initialize():
+        containers.append(initialize_global_cache(Namespace()))
+
+    threads = [threading.Thread(target=initialize) for _ in range(4)]
     for thread in threads:
         thread.start()
     for thread in threads:

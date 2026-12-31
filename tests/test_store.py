@@ -4,6 +4,7 @@ its key, and publish runs outside the lock."""
 import logging
 import threading
 from types import SimpleNamespace
+from functools import partial
 
 from winslow.bus import SessionBus
 from winslow.events import Origin, TaskStatusEvent
@@ -78,7 +79,7 @@ def test_publish_runs_outside_the_lock():
     def blocking_subscriber(event):
         if event.key != "alpha":
             return
-        writer = threading.Thread(target=lambda: store.set("beta", 1))
+        writer = threading.Thread(target=partial(store.set, "beta", 1))
         writer.start()
         writer.join(timeout=2.0)
         written.set()

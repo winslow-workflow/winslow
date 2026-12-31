@@ -6,6 +6,7 @@ from dataclasses import asdict
 
 import pytest
 
+from winslow.conf import settings
 from winslow.constants import Mode
 from winslow.events import BatchCompletedEvent, BatchCreatedEvent
 from winslow.model import BatchInfo, task_outcomes
@@ -100,7 +101,11 @@ def test_the_close_record_carries_the_outcome_of_each_task(e2e_repo, state_store
     payload = record_payload(state_store, session, batch)
     history = workflow.runner.record_store(batch.uuid)
     assert {
-        key: {name: value for name, value in outcome.items() if name != "phases"}
+        key: {
+            name: value
+            for name, value in outcome.items()
+            if name not in ("phases", "name", "index", "is_noop")
+        }
         for key, outcome in payload["outcomes"].items()
     } == {key: asdict(outcome) for key, outcome in task_outcomes(history).items()}
     assert set(payload["outcomes"]) == set(payload["tasks"])
@@ -243,3 +248,19 @@ def test_the_close_record_lands_after_every_snapshot_of_the_batch(
     close_index = writes.index(("batch", "FINISHED"))
     snapshot_indices = [i for i, (kind, _) in enumerate(writes) if kind == "snapshot"]
     assert snapshot_indices and max(snapshot_indices) < close_index
+
+
+def test_each_outcome_keeps_the_code_version_that_ran_it(
+    e2e_repo, state_store, monkeypatch
+):
+    monkeypatch.setattr(settings, "CODE_VERSION", "3f9a1c2")
+    workflow, session = persisted_gates(e2e_repo, state_store)
+    gate, batch = start_gated_batch(workflow, by_name(workflow))
+    # A value that changes during the batch does not reach its records.
+    monkeypatch.setattr(settings, "CODE_VERSION", "77b0e4d")
+    gate.set()
+    batch.wait()
+    workflow.persistence_listener.flush()
+
+    outcomes = record_payload(state_store, session, batch)["outcomes"]
+    assert {outcome["code_version"] for outcome in outcomes.values()} == {"3f9a1c2"}

@@ -35,6 +35,34 @@ def tmp_json_storage(tmp_path):
     return TmpJsonStorage
 
 
+def load_pairs():
+    return (("a", 1), ("b", 2))
+
+
+def load_oslo():
+    return {"oslo": 1}
+
+
+def load_a():
+    return {"a": 1}
+
+
+def load_names():
+    return ("a", "b")
+
+
+def load_never():
+    return {"never": True}
+
+
+def load_one():
+    return 1
+
+
+def load_seven():
+    return 7
+
+
 def build_cache(storage, loader, loads=None):
     """One cache class with one entry, on the given storage. `loads` records
     the loader calls. The namespace is the stamp a real workflow provides."""
@@ -53,14 +81,14 @@ def build_cache(storage, loader, loads=None):
 
 
 def test_json_write_normalizes_from_the_first_read(tmp_json_storage):
-    cache = build_cache(tmp_json_storage, lambda: (("a", 1), ("b", 2)))
+    cache = build_cache(tmp_json_storage, load_pairs)
     # The JSON round trip is served immediately, never only after a restart.
     assert cache.values == [["a", 1], ["b", 2]]
 
 
 def test_json_layout_and_warm_start(tmp_path, tmp_json_storage):
     loads = []
-    first = build_cache(tmp_json_storage, lambda: {"oslo": 1}, loads)
+    first = build_cache(tmp_json_storage, load_oslo, loads)
     assert first.values == {"oslo": 1}
 
     payload = json.loads(
@@ -69,25 +97,25 @@ def test_json_layout_and_warm_start(tmp_path, tmp_json_storage):
     assert payload["value"] == {"oslo": 1}
 
     # A fresh instance reads the file: the loader does not run again.
-    second = build_cache(tmp_json_storage, lambda: {"oslo": 1}, loads)
+    second = build_cache(tmp_json_storage, load_oslo, loads)
     assert second.values == {"oslo": 1}
     assert loads == ["values"]
 
 
 def test_json_rejects_a_non_serializable_value(tmp_json_storage):
-    cache = build_cache(tmp_json_storage, lambda: object())
+    cache = build_cache(tmp_json_storage, object)
     with pytest.raises(SerializationError, match="'built', entry 'values'"):
         cache.values
 
 
 def test_a_corrupt_file_reads_as_cold(tmp_path, tmp_json_storage):
     loads = []
-    build_cache(tmp_json_storage, lambda: {"a": 1}, loads).values
+    build_cache(tmp_json_storage, load_a, loads).values
     (tmp_path / "workflows" / "wf-00000000" / "built" / "values.json").write_text(
         "not json"
     )
 
-    assert build_cache(tmp_json_storage, lambda: {"a": 1}, loads).values == {"a": 1}
+    assert build_cache(tmp_json_storage, load_a, loads).values == {"a": 1}
     assert loads == ["values", "values"]
 
 
@@ -95,10 +123,10 @@ def test_compose_promotes_and_serves_from_memory(tmp_path, tmp_json_storage):
     loads = []
     storage = compose(MemoryStorage, tmp_json_storage)
 
-    writer = build_cache(storage, lambda: {"a": 1}, loads)
+    writer = build_cache(storage, load_a, loads)
     assert writer.values == {"a": 1}  # computes, write-through to both tiers
 
-    reader = build_cache(storage, lambda: {"a": 1}, loads)
+    reader = build_cache(storage, load_a, loads)
     assert reader.values == {"a": 1}  # file hit, promoted into memory
 
     (tmp_path / "workflows" / "wf-00000000" / "built" / "values.json").unlink()
@@ -114,7 +142,7 @@ def test_promotion_keeps_the_write_time(tmp_path, tmp_json_storage):
         json.dumps({"written_at": 123.0, "value": {"a": 1}})
     )
 
-    cache = build_cache(compose(MemoryStorage, tmp_json_storage), lambda: {"a": 1})
+    cache = build_cache(compose(MemoryStorage, tmp_json_storage), load_a)
     assert cache.values == {"a": 1}
 
     memory_tier = cache._storage._tiers[0]
@@ -122,7 +150,7 @@ def test_promotion_keeps_the_write_time(tmp_path, tmp_json_storage):
 
 
 def test_compose_writes_the_normalized_value_into_every_tier(tmp_json_storage):
-    cache = build_cache(compose(MemoryStorage, tmp_json_storage), lambda: ("a", "b"))
+    cache = build_cache(compose(MemoryStorage, tmp_json_storage), load_names)
     assert cache.values == ["a", "b"]
     # Bottom-up write: the memory tier holds the JSON round trip too.
     assert cache._storage._tiers[0].read("values").value == ["a", "b"]
@@ -130,9 +158,7 @@ def test_compose_writes_the_normalized_value_into_every_tier(tmp_json_storage):
 
 def test_invalidate_clears_every_writable_tier(tmp_path, tmp_json_storage):
     loads = []
-    cache = build_cache(
-        compose(MemoryStorage, tmp_json_storage), lambda: {"a": 1}, loads
-    )
+    cache = build_cache(compose(MemoryStorage, tmp_json_storage), load_a, loads)
     cache.values
 
     cache.invalidate("values")
@@ -160,7 +186,7 @@ def test_a_read_only_tier_is_skipped_by_write_and_delete():
             self.reads += 1
             return StorageRecord(value={"seed": True}, written_at=time.time())
 
-    cache = build_cache(compose(MemoryStorage, SourceStorage), lambda: {"never": True})
+    cache = build_cache(compose(MemoryStorage, SourceStorage), load_never)
 
     assert cache.values == {"seed": True}  # served by the source, not the loader
     cache.invalidate("values")  # clears the memory tier only
@@ -258,7 +284,7 @@ class FailingDeleteStorage(MemoryStorage):
 def test_a_failing_storage_is_loud():
     """The read paths never contain a storage error: a read and a peek raise
     the backend's own exception. A failing drop quarantines instead."""
-    cache = build_cache(FailingStorage, lambda: 1)
+    cache = build_cache(FailingStorage, load_one)
     with pytest.raises(ConnectionError, match="backend down"):
         cache.values
     with pytest.raises(ConnectionError, match="backend down"):
@@ -273,7 +299,7 @@ def test_a_failed_drop_quarantines_and_a_recompute_heals(
 ):
     loads = []
     cache = build_cache(
-        compose(FailingDeleteStorage, tmp_json_storage), lambda: 7, loads
+        compose(FailingDeleteStorage, tmp_json_storage), load_seven, loads
     )
     assert cache.values == 7
     path = tmp_path / "workflows" / "wf-00000000" / "built" / "values.json"
@@ -308,6 +334,6 @@ def test_a_failed_drop_quarantines_and_a_recompute_heals(
 def test_a_failing_tier_read_propagates_from_compose():
     """Compose adds no read containment: the first raising tier is loud, so a
     healthy lower tier never papers over a broken upper one."""
-    cache = build_cache(compose(FailingStorage, MemoryStorage), lambda: 1)
+    cache = build_cache(compose(FailingStorage, MemoryStorage), load_one)
     with pytest.raises(ConnectionError, match="backend down"):
         cache.values

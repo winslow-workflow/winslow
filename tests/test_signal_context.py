@@ -91,7 +91,11 @@ def test_an_if_form_carries_its_context(method, signal):
     with pytest.raises(signal, match="^why$") as with_context:
         getattr(task, method)(True, "why", context=CONTEXT)
     with pytest.raises(signal, match="^why$") as without:
-        getattr(task, method)(lambda: True, "why")
+
+        def holds():
+            return True
+
+        getattr(task, method)(holds, "why")
     getattr(task, method)(False, "why", context=CONTEXT)
 
     assert with_context.value.context == CONTEXT
@@ -132,8 +136,16 @@ def test_the_outcome_carries_the_context_of_its_signal(e2e_repo, hook, method, s
     workflow, session, registry = registered(e2e_repo, "my-actions")
     task = by_name(workflow)["NeedsApproval"]
     if hook == "can_run":
-        task.check = lambda: False
-    setattr(task, hook, lambda: getattr(task, method)("why", context=CONTEXT))
+
+        def is_not_done():
+            return False
+
+        task.check = is_not_done
+
+    def signal():
+        return getattr(task, method)("why", context=CONTEXT)
+
+    setattr(task, hook, signal)
 
     outcome = run_one(workflow, session, task)
 
@@ -182,7 +194,11 @@ def test_a_skip_with_a_context_skips_as_before(e2e_repo, mode):
     workflow = build_workflow(e2e_repo, "my-workflow", mode)
     task = by_name(workflow)["Alpha"]
     task._is_eligible_result = None
-    task.is_eligible = lambda: task.skip("not today", context=CONTEXT)
+
+    def skip_today():
+        return task.skip("not today", context=CONTEXT)
+
+    task.is_eligible = skip_today
 
     run_all(workflow)
 
@@ -202,7 +218,11 @@ def test_the_history_keeps_the_context_of_every_batch_up_to_the_cap(e2e_repo):
     large = {"rows": [{"id": i, "name": f"row-{i}"} for i in range(950)]}
     assert 28_000 < len(json.dumps(large)) < 32 * 1024
     contexts = iter([CONTEXT, large])
-    task.check = lambda: task.require_action("why", context=next(contexts))
+
+    def check():
+        return task.require_action("why", context=next(contexts))
+
+    task.check = check
     client = LocalSessionClient(session)
 
     for _ in range(2):
@@ -382,7 +402,11 @@ def test_the_record_binds_the_context_to_its_status(e2e_repo):
 def test_the_outcome_carries_the_context_of_an_if_form(e2e_repo):
     workflow, session, registry = registered(e2e_repo, "my-actions")
     task = by_name(workflow)["NeedsApproval"]
-    task.check = lambda: task.fail_if(True, "why", context=CONTEXT)
+
+    def check():
+        return task.fail_if(True, "why", context=CONTEXT)
+
+    task.check = check
 
     outcome = run_one(workflow, session, task)
 
@@ -392,7 +416,11 @@ def test_the_outcome_carries_the_context_of_an_if_form(e2e_repo):
 def test_a_refused_context_errors_the_task_at_the_line_of_the_call(e2e_repo):
     workflow, session, registry = registered(e2e_repo, "my-actions")
     task = by_name(workflow)["NeedsApproval"]
-    task.check = lambda: task.fail("why", context={"when": object()})
+
+    def check():
+        return task.fail("why", context={"when": object()})
+
+    task.check = check
 
     outcome = run_one(workflow, session, task)
 

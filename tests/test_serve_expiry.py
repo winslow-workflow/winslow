@@ -119,12 +119,20 @@ def test_the_terminal_client_renews_an_expired_credential_on_the_reconnect(
         client.subscribe_connection(events.append)
         # The first context ends at the cut, the renewed one at the socket bound.
         assert client.permissions().expires_at < time.time() + 5
+
+        def credential_expired():
+            return ConnectionEvent(connected=False, code=CREDENTIAL_EXPIRED) in events
+
         wait_for(
-            lambda: ConnectionEvent(connected=False, code=CREDENTIAL_EXPIRED) in events,
+            credential_expired,
             "the expiry never dropped the connection with its code",
         )
+
+        def reconnected():
+            return events and events[-1] == ConnectionEvent(connected=True)
+
         wait_for(
-            lambda: events and events[-1] == ConnectionEvent(connected=True),
+            reconnected,
             "the client never reconnected with the renewed credential",
         )
         assert store.get(process.url).token == "new"
@@ -178,12 +186,20 @@ def test_the_terminal_client_reconnects_after_the_expiry(e2e_repo):
         client.subscribe_connection(events.append)
         assert remote.snapshot().session_id == session.session_id
         # The drop carries the planned close code, so a client shows no warning.
+
+        def credential_expired():
+            return ConnectionEvent(connected=False, code=CREDENTIAL_EXPIRED) in events
+
         wait_for(
-            lambda: ConnectionEvent(connected=False, code=CREDENTIAL_EXPIRED) in events,
+            credential_expired,
             "the expiry never dropped the connection with its code",
         )
+
+        def reconnected():
+            return events and events[-1] == ConnectionEvent(connected=True)
+
         wait_for(
-            lambda: events and events[-1] == ConnectionEvent(connected=True),
+            reconnected,
             "the client never reconnected after the expiry",
         )
         # The new hello carries a fresh context, and the lane serves again.

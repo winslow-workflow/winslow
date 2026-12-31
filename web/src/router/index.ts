@@ -1,6 +1,7 @@
 import { createRouter, createWebHashHistory, type RouteLocationRaw } from 'vue-router'
 
 import DashboardView from '@/views/DashboardView.vue'
+import PerformanceView from '@/views/PerformanceView.vue'
 import SessionView from '@/views/SessionView.vue'
 
 // Hash URLs: the serve process hands out index.html at / alone, and the same
@@ -9,6 +10,7 @@ const router = createRouter({
   history: createWebHashHistory(),
   routes: [
     { path: '/', name: 'dashboard', component: DashboardView },
+    { path: '/performance', name: 'performance', component: PerformanceView },
     { path: '/sessions/:id', name: 'session', component: SessionView, props: true },
     // One execution record, and its info modal with the `info` tail. The batch
     // uuid and the identity key are [A-Za-z0-9_-] by construction (see

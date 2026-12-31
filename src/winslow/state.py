@@ -13,8 +13,9 @@ import tempfile
 import threading
 import time
 
-from dataclasses import asdict, dataclass, replace
+from dataclasses import asdict, dataclass, fields, replace
 from functools import cached_property
+from operator import attrgetter
 from pathlib import Path
 
 from winslow.events import (
@@ -79,6 +80,32 @@ def belongs_to_env(manifest, env):
     return manifest.env in (None, env)
 
 
+# The version of the stored form of a batch: BatchRecord with its outcomes. A
+# new optional field keeps the number. A renamed, removed or reinterpreted
+# field raises it, and adds one step to BATCH_MIGRATIONS.
+BATCH_SCHEMA_VERSION = 1
+
+# {version: a function that turns the plain values of that version into the
+# values of the next version}.
+BATCH_MIGRATIONS = {}
+
+
+def migrate_batch(values):
+    """Bring the plain values of a stored batch to BATCH_SCHEMA_VERSION, one
+    version at a time. Values with no version are from before the stamp, and
+    count as version 1."""
+    version = values.get("schema_version", 1)
+    if version > BATCH_SCHEMA_VERSION:
+        raise SerializationError(
+            f"Batch {values.get('batch_uuid')} has schema version {version}, and this "
+            f"winslow reads up to {BATCH_SCHEMA_VERSION} - a newer winslow wrote it, so "
+            f"upgrade winslow to read it."
+        )
+    for step in range(version, BATCH_SCHEMA_VERSION):
+        values = BATCH_MIGRATIONS[step](values)
+    return {**values, "schema_version": BATCH_SCHEMA_VERSION}
+
+
 @dataclass(frozen=True)
 class BatchRecord:
     """One batch of one session, with what an audit needs: the action, the
@@ -107,6 +134,16 @@ class BatchRecord:
     # the phase timeline} (see stored_outcomes). None while the batch runs,
     # and for a runner that keeps no records.
     outcomes: dict | None = None
+    # The version of the stored form (see BATCH_SCHEMA_VERSION).
+    schema_version: int = BATCH_SCHEMA_VERSION
+
+    @classmethod
+    def from_stored(cls, **values):
+        """The record of stored plain values of any known schema version. A
+        field that this winslow does not know is dropped: a later winslow of
+        the same schema version can add one."""
+        known = {field.name for field in fields(cls)}
+        return cls(**{k: v for k, v in migrate_batch(values).items() if k in known})
 
     @property
     def task_count(self):
@@ -163,7 +200,8 @@ class StateStore:
         raise NotImplementedError
 
     def load_batches(self, session_id):
-        """Return every BatchRecord of the session, sorted by created_at.
+        """Return every BatchRecord of the session, sorted by created_at. Build
+        each one with BatchRecord.from_stored, which reads the older versions.
         Restore fills the history from them, and marks a record with no
         closed_status INTERRUPTED."""
         raise NotImplementedError
@@ -187,6 +225,35 @@ class StateStore:
         """Return the stored detail of one task in one batch, or None. A session
         that ended still answers, as in load_batch_log."""
         raise NotImplementedError
+
+    def _no_performance_history(self):
+        return NotImplementedError(
+            f"{type(self).__name__} keeps no performance history - name a backend "
+            f"with the load_performance reads in STATE_STORE."
+        )
+
+    # The performance reads are optional. Only the api endpoint calls them. A
+    # read that takes too long raises TimeoutError.
+
+    def load_performance_workflows(self):
+        """Return a WorkflowHistory for each workflow with stored batches,
+        sorted by name (see winslow.performance)."""
+        raise self._no_performance_history()
+
+    def load_performance_tasks(self, batches):
+        """Return a TaskPerformance for each task in the batches of the
+        BatchFilter, sorted by index."""
+        raise self._no_performance_history()
+
+    def load_performance_batches(self, batches, task, page):
+        """Return the TaskBatches of the task: the batches of the BatchFilter
+        that hold it, in the order of the BatchPage."""
+        raise self._no_performance_history()
+
+    def load_performance_steps(self, workflow, batch_uuid, task):
+        """Return the TaskSteps of the task in the batch of the workflow, or
+        None when the workflow has no such batch or the batch no execution."""
+        raise self._no_performance_history()
 
 
 class FileStateStore(StateStore):
@@ -235,14 +302,15 @@ class FileStateStore(StateStore):
             raise
 
     @classmethod
-    def _read_record(cls, path, record_class):
-        """Return the decoded record, or None. A corrupt or unreadable file
-        reads as missing, like a cache file (see JsonFileStorage)."""
+    def _read_record(cls, path, build):
+        """Return the record that build makes of the stored values, or None. A
+        corrupt or unreadable file reads as missing, like a cache file (see
+        JsonFileStorage)."""
         try:
-            return record_class(**json.loads(path.read_text(encoding="utf-8")))
+            return build(**json.loads(path.read_text(encoding="utf-8")))
         except FileNotFoundError:
             return None
-        except (OSError, ValueError, TypeError):
+        except (OSError, ValueError, TypeError, SerializationError):
             LOGGER.error(
                 f"State file {path} is unreadable - treating the record as missing.",
                 exc_info=True,
@@ -358,13 +426,13 @@ class FileStateStore(StateStore):
         if not directory.is_dir():
             return []
         records = (
-            self._read_record(batch_dir / "record.json", BatchRecord)
+            self._read_record(batch_dir / "record.json", BatchRecord.from_stored)
             for batch_dir in sorted(directory.iterdir())
             if batch_dir.is_dir()
         )
         return sorted(
             (record for record in records if record is not None),
-            key=lambda record: record.created_at,
+            key=attrgetter("created_at"),
         )
 
     def save_batch_logs(self, session_id, batch_uuid, logs_by_key):
@@ -432,6 +500,11 @@ class _BatchClose:
         return f"the close record of batch {self.record.batch_uuid}"
 
 
+def _no_record_store(batch_uuid):
+    """The record read of a subscriber with no runner (see attach)."""
+    return None
+
+
 class SessionPersistenceSubscriber:
     """The single path of a task status onto and off persistence. The
     callback only queues, so it stays cheap on the writing thread, and the
@@ -447,7 +520,7 @@ class SessionPersistenceSubscriber:
         self._written = {}
         # The read of the record store of one batch. attach sets it to the
         # read of the runner (see BaseRunner.record_store).
-        self._record_store = lambda batch_uuid: None
+        self._record_store = _no_record_store
         self._queue = queue.Queue()
         self._closed = False
         # Set by flush and close, to end the wait before a retry.
@@ -651,6 +724,9 @@ class SessionPersistenceSubscriber:
                 f"snapshots are incomplete, so a restore can re-run tasks."
             )
 
+    def _all_landed(self):
+        return not self._queue.unfinished_tasks
+
     def flush(self, timeout=None):
         """Block until every queued write has landed on the store, for timeout
         seconds at most. Return True when the queue is empty. The shutdown of
@@ -659,9 +735,7 @@ class SessionPersistenceSubscriber:
             return True
         self._hurry.set()
         with self._queue.all_tasks_done:
-            landed = self._queue.all_tasks_done.wait_for(
-                lambda: not self._queue.unfinished_tasks, timeout
-            )
+            landed = self._queue.all_tasks_done.wait_for(self._all_landed, timeout)
         self._report_dropped_writes()
         return landed
 

@@ -427,3 +427,262 @@ body {
 .detail-dialog {
   max-width: min(80vw, 90rem);
 }
+
+/* The performance tab. */
+.performance-layout {
+  display: grid;
+  height: 100%;
+  padding: 0.5rem;
+}
+
+/* Fixed widths: the filters stay in place when the options change. */
+.performance-filters {
+  align-items: flex-end;
+}
+
+.performance-filters label {
+  display: block;
+  font-size: 0.75rem;
+  color: var(--bs-secondary-color);
+}
+
+.filter-workflow,
+.filter-order {
+  width: 14rem;
+}
+
+.filter-search {
+  width: 11rem;
+}
+
+.filter-identifiers {
+  width: 16rem;
+}
+
+.performance-table {
+  font-variant-numeric: tabular-nums;
+}
+
+.performance-table.is-loading {
+  opacity: 0.6;
+}
+
+.performance-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--ws-pane-bg);
+  color: var(--bs-secondary-color);
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.performance-table > :is(thead, tbody) > tr > :last-child {
+  padding-right: 0.75rem;
+}
+
+.performance-table .col-index {
+  width: 3rem;
+}
+
+.performance-table .col-value {
+  width: 9rem;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.performance-table .row-clickable {
+  cursor: pointer;
+}
+
+.performance-table .row-clickable:hover > td {
+  background-color: rgba(var(--bs-emphasis-color-rgb), 0.05);
+}
+
+/* A focused row stays clear of the sticky header. */
+.pane-body:has(> .performance-table) {
+  scroll-padding-top: 2.5rem;
+}
+
+.performance-table .batch-row > td {
+  background-color: var(--bs-tertiary-bg);
+  font-size: 0.82rem;
+}
+
+.performance-table .batch-row .expand-button {
+  padding-left: 0.75rem;
+}
+
+.performance-table .about {
+  padding-left: 1.9rem;
+  font-size: 0.76rem;
+}
+
+.expand-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.expand-button::before {
+  content: '';
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin: 0 0.7rem 0.12rem 0.05rem;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+}
+
+.expand-button[aria-expanded='true']::before {
+  transform: rotate(45deg);
+}
+
+.timeline {
+  padding: 0.25rem 0 0.5rem 0.75rem;
+}
+
+.performance-table .batch-row .timeline .expand-button {
+  padding-left: 0;
+}
+
+.timeline-step {
+  display: grid;
+  grid-template-columns: minmax(7rem, 13rem) minmax(5rem, 1fr) 7rem 6rem;
+  gap: 0.75rem;
+  align-items: center;
+  min-height: 1.5rem;
+}
+
+.timeline-step .step-name {
+  padding-left: 1.15rem;
+  overflow-wrap: anywhere;
+}
+
+.timeline-step.instance .step-name {
+  padding-left: 2rem;
+  color: var(--bs-secondary-color);
+}
+
+.timeline-step .seconds,
+.timeline-step .usual {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.timeline-step .usual,
+.timeline-head,
+.timeline-phase,
+.timeline-legend {
+  color: var(--bs-secondary-color);
+  font-size: 0.76rem;
+}
+
+.timeline-step .seconds.slow {
+  font-weight: 700;
+}
+
+.timeline-phase {
+  margin: 0.5rem 0 0;
+  font-weight: 600;
+}
+
+.timeline-step .track {
+  position: relative;
+  height: 1.5rem;
+}
+
+.timeline-head .track > span,
+.timeline-step .stops {
+  position: absolute;
+  line-height: 1.5rem;
+  white-space: nowrap;
+}
+
+.timeline-step .stops {
+  padding: 0 0.4rem;
+  font-size: 0.76rem;
+}
+
+.timeline-step .tick {
+  position: absolute;
+  inset-block: 0;
+  border-left: 1px solid var(--ws-border);
+}
+
+.timeline-bar {
+  position: absolute;
+  top: 0.3rem;
+  height: 0.9rem;
+  min-width: 3px;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: var(--bs-primary);
+}
+
+.timeline-step.instance .timeline-bar {
+  top: 0.5rem;
+  height: 0.5rem;
+}
+
+.timeline-bar.slow {
+  background: var(--bs-warning);
+}
+
+.timeline-bar.stopped {
+  background: var(--bs-danger);
+}
+
+/* A wider target than a bar of a few pixels. */
+.timeline-bar::before {
+  content: '';
+  position: absolute;
+  inset: -0.3rem;
+}
+
+.timeline-bar:hover {
+  z-index: 3;
+}
+
+.timeline-bar[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  bottom: 1.3rem;
+  left: 0;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  background: var(--bs-emphasis-color);
+  color: var(--bs-body-bg);
+  font-size: 0.76rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.timeline-bar.late[data-tip]::after {
+  left: auto;
+  right: 0;
+}
+
+.timeline-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1.1rem;
+  margin-top: 0.75rem;
+}
+
+.timeline-legend .timeline-bar {
+  position: static;
+  display: inline-block;
+  width: 1.1rem;
+  height: 0.65rem;
+  margin-right: 0.35rem;
+}
+
+.timeline-legend .timeline-bar::before {
+  content: none;
+}

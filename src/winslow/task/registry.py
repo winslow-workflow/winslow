@@ -1,5 +1,6 @@
 import collections
 from functools import cached_property
+from operator import methodcaller
 
 from winslow.registry import Registry
 from .task import Task
@@ -19,7 +20,7 @@ class TaskRegistry(Registry):
 
     def get_registration_context(self):
         return super().get_registration_context() + [
-            (self._group_registry, lambda task: task.get_groups(), False)
+            (self._group_registry, methodcaller("get_groups"), False)
         ]
 
     def filter_by_string(self, lookup):

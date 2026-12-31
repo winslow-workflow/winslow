@@ -1,6 +1,7 @@
 import contextvars
 import threading
 from itertools import groupby
+from operator import attrgetter
 
 from winslow.task import TaskStatus
 from winslow.events import BatchCompletedEvent, BatchCreatedEvent
@@ -28,6 +29,9 @@ def with_producers(tasks):
 
 
 class HeadlessRunner(BaseRunner):
+    def _eligible(self, tasks):
+        return [task for task in tasks if not self._refuse_ineligible(task)]
+
     def _open_batch(self, action, tasks, options=None):
         """Create the batch, on the thread of the submitter. The body of the
         admission gate is atomic against Session.end(). A session that ends
@@ -37,8 +41,7 @@ class HeadlessRunner(BaseRunner):
         with self.workflow.session.batch_admission():
             # The ineligible tasks leave before the producers join, so a skipped
             # reviewer brings no producer into the batch.
-            eligible = lambda ts: [t for t in ts if not self._refuse_ineligible(t)]
-            tasks = eligible(with_producers(eligible(tasks)))
+            tasks = self._eligible(with_producers(self._eligible(tasks)))
             if not tasks:
                 return None, []
             uuid = new_uuid()
@@ -151,10 +154,8 @@ class HeadlessRunner(BaseRunner):
             self._process_group(list(group), batch.uuid)
 
     def _priority_groups(self, tasks):
-        return groupby(
-            sorted(tasks, key=lambda t: t.execution_order),
-            key=lambda t: t.execution_order,
-        )
+        by_order = attrgetter("execution_order")
+        return groupby(sorted(tasks, key=by_order), key=by_order)
 
     def _resolve_group_dependencies(self, group, batch_uuid):
         """Probe the dependencies of the group one time, before the fan-out. The

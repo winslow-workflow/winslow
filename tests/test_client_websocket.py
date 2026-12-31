@@ -6,6 +6,7 @@ and heals its subscribers from the recovery snapshot."""
 
 import threading
 import time
+from functools import partial
 
 import pytest
 import uvicorn
@@ -231,7 +232,12 @@ def test_a_run_streams_the_model_events(served):
     remote.subscribe(TaskStatusEvent, statuses.append)
     remote.subscribe(BatchCreatedEvent, created.append)
     remote.subscribe(LogLineEvent, lines.append)
-    remote.subscribe(BatchCompletedEvent, lambda e: (completed.append(e), done.set()))
+
+    def on_completed(e):
+        completed.append(e)
+        done.set()
+
+    remote.subscribe(BatchCompletedEvent, on_completed)
 
     ack = remote.run_tasks(keys=(alpha.identity_key,))
     assert isinstance(ack, BatchAck) and ack.accepted
@@ -264,8 +270,12 @@ def test_the_session_log_lane_streams(served):
     remote.subscribe(SessionLogEvent, lines.append)
     time.sleep(0.3)
     workflow.logger.warning("hello over the wire")
+
+    def session_line_arrived():
+        return any("hello over the wire" in e.line for e in lines)
+
     wait_for(
-        lambda: any("hello over the wire" in e.line for e in lines),
+        session_line_arrived,
         "the session log line never arrived",
     )
 
@@ -286,8 +296,12 @@ def test_task_log_backlog_then_live_lines(served, monkeypatch):
     backlog = remote.subscribe_task_log(alpha.identity_key, lines.append)
     assert backlog == ()
     run_to_completion(workflow, remote, alpha)
+
+    def task_line_arrived():
+        return any("alpha task-log hello" in e.line for e in lines)
+
     wait_for(
-        lambda: any("alpha task-log hello" in e.line for e in lines),
+        task_line_arrived,
         "the live task log line never arrived",
     )
     assert all(isinstance(e, TaskLogEvent) for e in lines)
@@ -303,7 +317,11 @@ def test_subscribe_task_log_refuses_an_unknown_task(served):
     workflow, session, client = served
     remote = client.session(session.session_id)
     with pytest.raises(RequestError):
-        remote.subscribe_task_log("no-such-task", lambda e: None)
+
+        def ignore(e):
+            pass
+
+        remote.subscribe_task_log("no-such-task", ignore)
 
 
 def test_cache_reads_actions_and_the_update_lane(e2e_repo):
@@ -327,13 +345,21 @@ def test_cache_reads_actions_and_the_update_lane(e2e_repo):
         assert remote.cache_value("weather", "forecast").state == "cold"
         ack = remote.load_cache_entries(entries=(("weather", "forecast"),))
         assert ack.accepted, ack.reason
+
+        def forecast_is_warm():
+            return remote.cache_value("weather", "forecast").state == "warm"
+
         wait_for(
-            lambda: remote.cache_value("weather", "forecast").state == "warm",
+            forecast_is_warm,
             "the load never warmed the entry",
         )
         assert "ATHENS" in remote.cache_value("weather", "forecast").rendered
+
+        def weather_was_updated():
+            return any(e.cache_name == "weather" for e in updates)
+
         wait_for(
-            lambda: any(e.cache_name == "weather" for e in updates),
+            weather_was_updated,
             "no cache_updated event over the wire",
         )
     finally:
@@ -356,13 +382,21 @@ def test_end_session_emits_the_event_and_keeps_the_ended_reads(served):
     workflow, session, client = served
     remote = client.session(session.session_id)
     ended = threading.Event()
-    remote.subscribe(SessionEndedEvent, lambda e: ended.set())
+
+    def on_ended(e):
+        ended.set()
+
+    remote.subscribe(SessionEndedEvent, on_ended)
     time.sleep(0.3)
 
     ack = remote.end_session()
     assert ack.accepted
     assert ended.wait(10), "no session_ended event over the wire"
-    wait_for(lambda: remote.snapshot().status == "ENDED", "the session never ENDED")
+
+    def session_has_ended():
+        return remote.snapshot().status == "ENDED"
+
+    wait_for(session_has_ended, "the session never ENDED")
     # A live-guarded read refuses with direction once the session ended.
     with pytest.raises(RequestError, match="has ended"):
         remote.roster()
@@ -466,17 +500,25 @@ def test_a_reconnect_resubscribes_and_heals_the_subscribers(e2e_repo):
         connection_events = []
         done = threading.Event()
         remote.subscribe(TaskStatusEvent, statuses.append)
-        remote.subscribe(BatchCompletedEvent, lambda e: done.set())
+
+        def on_completed(e):
+            done.set()
+
+        remote.subscribe(BatchCompletedEvent, on_completed)
         client.subscribe_connection(connection_events.append)
         time.sleep(0.3)
 
         process.stop()
         wait_for(
-            lambda: _read_refused(remote),
+            partial(_read_refused, remote),
             "a read during the outage never refused",
         )
+
+        def connection_dropped():
+            return any(not event.connected for event in connection_events)
+
         wait_for(
-            lambda: any(not event.connected for event in connection_events),
+            connection_dropped,
             "the drop never emitted a ConnectionEvent",
         )
         # The outage drops every scope until the next hello.
@@ -485,10 +527,18 @@ def test_a_reconnect_resubscribes_and_heals_the_subscribers(e2e_repo):
         # The same port again: the client reconnects on its own and the
         # recovery snapshot replays the task statuses.
         process.start()
-        wait_for(lambda: statuses, "no healing events after the reconnect")
+
+        def statuses_arrived():
+            return statuses
+
+        wait_for(statuses_arrived, "no healing events after the reconnect")
         assert {e.key for e in statuses} == set(remote.snapshot().tasks)
+
+        def connection_recovered():
+            return connection_events and connection_events[-1].connected
+
         wait_for(
-            lambda: connection_events and connection_events[-1].connected,
+            connection_recovered,
             "the recovery never emitted a ConnectionEvent",
         )
         assert client.permissions().allows("my-workflow", Permission.RUN_TASK)
@@ -613,7 +663,11 @@ def test_the_lane_walks_idle_subscribing_streaming_healing_and_back():
     wire = RecordingWire()
     lane = RemoteSessionClient(wire, "s-1")
     assert lane._state is LaneState.IDLE
-    lane.subscribe(TaskStatusEvent, lambda event: None)
+
+    def ignore(event):
+        pass
+
+    lane.subscribe(TaskStatusEvent, ignore)
     assert lane._state is LaneState.SUBSCRIBING
     lane.on_frame(_snapshot_frame(1, {}))
     assert lane._state is LaneState.STREAMING
@@ -716,7 +770,11 @@ def test_a_reconnect_onto_a_lost_session_emits_the_end(e2e_repo):
     try:
         remote = client.session(session.session_id)
         ended = threading.Event()
-        remote.subscribe(SessionEndedEvent, lambda e: ended.set())
+
+        def on_ended(e):
+            ended.set()
+
+        remote.subscribe(SessionEndedEvent, on_ended)
         time.sleep(0.3)
 
         process.stop()

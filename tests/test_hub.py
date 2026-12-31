@@ -7,6 +7,7 @@ import subprocess
 import sys
 import time
 from dataclasses import replace
+from operator import attrgetter
 from types import SimpleNamespace
 
 import psutil
@@ -130,14 +131,20 @@ def test_a_second_listener_does_not_hide_the_server():
         laddr = SimpleNamespace(ip=ip, port=port)
         return SimpleNamespace(status=psutil.CONN_LISTEN, laddr=laddr, fd=fd)
 
-    process = SimpleNamespace(
-        info={"cmdline": ["winslow", "serve", "--port", "9000"]},
-        net_connections=lambda _: [listener(9100, 3), listener(9000, 7, "::")],
-        cwd=lambda: "/x/book",
-        create_time=lambda: 1.0,
-        pid=1,
-    )
-    assert discovery._server(process).url == "ws://[::1]:9000"
+    class Process:
+        info = {"cmdline": ["winslow", "serve", "--port", "9000"]}
+        pid = 1
+
+        def net_connections(self, kind):
+            return [listener(9100, 3), listener(9000, 7, "::")]
+
+        def cwd(self):
+            return "/x/book"
+
+        def create_time(self):
+            return 1.0
+
+    assert discovery._server(Process()).url == "ws://[::1]:9000"
 
 
 def test_a_forked_child_does_not_replace_its_server(monkeypatch):
@@ -147,8 +154,12 @@ def test_a_forked_child_does_not_replace_its_server(monkeypatch):
         listed = [
             SimpleNamespace(info={"cmdline": ["winslow", "serve"]}, s=s) for s in order
         ]
-        monkeypatch.setattr(psutil, "process_iter", lambda _, listed=listed: listed)
-        monkeypatch.setattr(discovery, "_server", lambda process: process.s)
+
+        def process_iter(attrs, listed=listed):
+            return listed
+
+        monkeypatch.setattr(psutil, "process_iter", process_iter)
+        monkeypatch.setattr(discovery, "_server", attrgetter("s"))
         assert [found.pid for found in find_servers()] == [10]
 
 
@@ -278,21 +289,26 @@ def test_the_monitor_follows_a_batch_and_the_end_of_the_session(e2e_repo):
 
         gate, running = start_gated_batch(workflow, tasks)
         label = str(tasks["Gated"])
-        wait_for(
-            lambda: label in [t.label for t in monitor.sessions[0].running],
-            "the running task never arrived",
-        )
+
+        def is_running():
+            return label in [t.label for t in monitor.sessions[0].running]
+
+        def is_idle():
+            return not monitor.sessions[0].is_busy
+
+        def has_left():
+            return monitor.poll() or not monitor.sessions
+
+        wait_for(is_running, "the running task never arrived")
         assert monitor.sessions[0].batch.uuid == running.uuid
 
         gate.set()
         assert running.join(20)
-        wait_for(lambda: not monitor.sessions[0].is_busy, "the batch never closed")
+        wait_for(is_idle, "the batch never closed")
         assert monitor.sessions[0].summary == workflow.session.task_status_summary
 
         workflow.session.end()
-        wait_for(
-            lambda: monitor.poll() or not monitor.sessions, "the session never left"
-        )
+        wait_for(has_left, "the session never left")
     finally:
         if gate is not None:
             gate.set()
@@ -397,12 +413,14 @@ def on_screen(steps, *monitors, **kwargs):
     """Run the async steps over the app of the fake monitors."""
     by_url = {m.server.url: m for m in monitors}
 
+    def discover():
+        return tuple(m.server for m in monitors)
+
+    def connect(server):
+        return by_url[server.url]
+
     async def run():
-        app = HubApp(
-            discover=lambda: tuple(m.server for m in monitors),
-            connect=lambda server: by_url[server.url],
-            **kwargs,
-        )
+        app = HubApp(discover=discover, connect=connect, **kwargs)
         async with app.run_test(size=(120, 40)) as pilot:
             await pilot.pause(0.2)
             await steps(app, pilot)
@@ -480,8 +498,11 @@ def test_the_hub_adds_the_servers_of_other_machines():
         status = ServerStatus("book", port=8866, sessions=tuple(sessions), **fields)
         return PublishedServer(key, "etag", age, status)
 
+    def poll():
+        pass
+
     hub = SimpleNamespace(
-        poll=lambda: None,
+        poll=poll,
         note="cannot reach the bucket",
         servers=(
             published("same", [view("mine", x=S.RUNNING)], host=here, pid=7),
@@ -566,7 +587,10 @@ def test_a_server_of_unknown_state_is_stopped_without_force():
         await pilot.click("#stop-confirm")
         await pilot.pause(0.2)
 
-    on_screen(steps, monitor, stop=lambda server, force: forced.append(force))
+    def stop(server, force):
+        forced.append(force)
+
+    on_screen(steps, monitor, stop=stop)
     assert forced == [False]
 
 
@@ -580,7 +604,10 @@ def test_a_server_that_gets_busy_behind_the_modal_is_not_stopped():
         await pilot.click("#stop-confirm")
         await pilot.pause(0.2)
 
-    on_screen(steps, monitor, stop=lambda server, force: stopped.append(server))
+    def stop(server, force):
+        stopped.append(server)
+
+    on_screen(steps, monitor, stop=stop)
     assert stopped == []
 
 
@@ -646,8 +673,12 @@ def test_a_real_serve_process_stops_as_with_ctrl_c(tmp_path):
             stderr=subprocess.STDOUT,
         )
     url = f"ws://127.0.0.1:{port}"
+
+    def is_served():
+        return any(s.url == url for s in find_servers())
+
     try:
-        wait_for(lambda: any(s.url == url for s in find_servers()), "never served", 20)
+        wait_for(is_served, "never served", 20)
         (server,) = (s for s in find_servers() if s.url == url)
         monitor = ServerMonitor(server, GivenCredential(None))
         monitor.poll()

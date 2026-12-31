@@ -17,9 +17,13 @@ def test_entry_rejects_options_next_to_a_positional_func():
     """entry(loader, eager=True) built a lazy entry and dropped the options
     silently - it must refuse instead."""
     with pytest.raises(MisconfigurationError, match="drops the options"):
-        entry(lambda self: 1, eager=True)
+
+        def load(self):
+            return 1
+
+        entry(load, eager=True)
     with pytest.raises(MisconfigurationError, match="drops the options"):
-        entry(lambda self: 1, ttl=30)
+        entry(load, ttl=30)
 
 
 def test_a_valid_class_passes():
@@ -70,12 +74,15 @@ def test_name_override_and_charset():
 def test_display_style_is_a_style_or_a_formatter():
     from winslow.cache import DisplayStyle
 
+    def as_text(value):
+        return str(value)
+
     class Styled(WorkflowCache):
         @entry(display_style=DisplayStyle.TREE)
         def shaped(self):
             return {}
 
-        @entry(display_style=lambda value: str(value))
+        @entry(display_style=as_text)
         def formatted(self):
             return {}
 
@@ -88,8 +95,11 @@ def test_display_style_is_a_style_or_a_formatter():
 
     validate_error(Wrong, "DisplayStyle member")
 
+    def as_text_with_extra(value, extra):
+        return str(value)
+
     class TwoArgs(WorkflowCache):
-        @entry(display_style=lambda value, extra: str(value))
+        @entry(display_style=as_text_with_extra)
         def value(self):
             return {}
 

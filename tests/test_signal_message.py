@@ -4,6 +4,7 @@ websocket and the MCP endpoint. An agent reads the prompt of a paused task
 without a log read."""
 
 from dataclasses import asdict
+from functools import partial
 
 import pytest
 
@@ -80,7 +81,7 @@ def test_a_task_behind_a_paused_dependency_names_its_block(e2e_repo):
 def test_a_failed_check_carries_the_fail_message(e2e_repo):
     workflow, session, registry = registered(e2e_repo, "my-actions")
     task = by_name(workflow)["NeedsApproval"]
-    task.check = lambda: task.fail("the target is missing")
+    task.check = partial(task.fail, "the target is missing")
 
     ack = LocalSessionClient(session).check_tasks(keys=(task.identity_key,))
     workflow.runner.get_batch(ack.batch_uuid).wait()
@@ -95,7 +96,7 @@ def test_a_block_from_a_gate_carries_the_block_message(e2e_repo):
     workflow, session, registry = registered(e2e_repo, "my-actions")
     client = LocalSessionClient(session)
     task = by_name(workflow)["NeedsApproval"]
-    task.can_run = lambda: task.block("the maintenance window is closed")
+    task.can_run = partial(task.block, "the maintenance window is closed")
 
     run_to_completion(workflow, client, task)
 
@@ -109,7 +110,11 @@ def test_a_gate_that_returns_false_carries_no_message(e2e_repo):
     workflow, session, registry = registered(e2e_repo, "my-actions")
     client = LocalSessionClient(session)
     task = by_name(workflow)["NeedsApproval"]
-    task.can_run = lambda: False
+
+    def cannot_run():
+        return False
+
+    task.can_run = cannot_run
 
     run_to_completion(workflow, client, task)
 

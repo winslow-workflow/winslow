@@ -35,6 +35,7 @@ from winslow.protocol.closes import (
 )
 from winslow.exceptions import CredentialRefused, MisconfigurationError, RequestError
 from winslow.logger import LOGGER
+from winslow.serve.api import PerformanceApi
 from winslow.serve.bridge import EventBridge, FrameQueue
 from winslow.access.authz import check
 from winslow.access.permissions import Permission, wire_scopes
@@ -163,8 +164,8 @@ class Bridges:
 
 class ServeApp:
     """One serve process: the live sessions of the registry behind the
-    endpoints of ENDPOINTS: the websocket, the web UI at the root, and the
-    MCP mount. The endpoints share the registry and the authenticator.
+    endpoints of ENDPOINTS: the websocket, the web UI at the root, the REST
+    mount and the MCP mount. The endpoints share the registry and the authenticator.
     The port carries the orchestrator and the state store (see LocalAppClient)."""
 
     def __init__(
@@ -190,6 +191,7 @@ class ServeApp:
         self.local = LocalAppClient(
             registry, orchestrator=orchestrator, state_store=state_store
         )
+        self.state_store = state_store
         self.bridges = Bridges(qsize)
         self.endpoints = frozenset(endpoints)
         if unknown := self.endpoints - set(ENDPOINTS):
@@ -316,9 +318,22 @@ class ServeApp:
                     allow_origins=list(self.allowed_origins or ()),
                 )
                 routes.append(Mount("/assets", app=files))
+        if "api" in self.endpoints:
+            # The MCP mount takes every path, so this mount comes first.
+            routes.append(PerformanceApi(self).mount())
         if self.mcp_endpoint is not None:
             routes.append(Mount("/", app=self.mcp_endpoint.streamable_http_app()))
         return Starlette(routes=routes, lifespan=self._lifespan)
+
+    def allowed_hosts(self):
+        """The names a request can address the server by: loopback, the bind
+        and SERVE_PUBLIC_URL. A bind on every interface has the name of the
+        host (see page_origins)."""
+        address = urlsplit(self.base_url).netloc
+        bind = (address.rpartition(":")[0] or address).strip("[]")
+        name = socket.gethostname() if bind in ANY_HOSTS else bind
+        public = urlsplit(public_origin() or "").hostname
+        return frozenset({*LOOPBACK_HOSTS, name.lower(), public} - {None})
 
     async def index(self, request):
         return FileResponse(self.static_dir / "index.html")

@@ -8,6 +8,7 @@ import time
 from dataclasses import dataclass, field, fields, replace
 from datetime import datetime
 from functools import cached_property
+from operator import attrgetter
 
 from winslow.events import (
     BatchCompletedEvent,
@@ -73,7 +74,7 @@ def _is_open(batch):
 
 
 def _latest(batches):
-    return max(batches.values(), key=lambda batch: batch.created_at, default=None)
+    return max(batches.values(), key=attrgetter("created_at"), default=None)
 
 
 def _retained(batches):
@@ -108,7 +109,7 @@ class SessionState:
         batches = {batch.uuid: batch for batch in snapshot.batches}
         stored = {
             key: LogLine.of(outcome.last_log, batch.uuid)
-            for batch in sorted(history, key=lambda batch: batch.created_at)
+            for batch in sorted(history, key=attrgetter("created_at"))
             for key, outcome in batch.tasks.items()
         }
         return replace(
@@ -291,7 +292,7 @@ class SessionFeed:
             self.client.subscribe(topic, handler)
         snapshot, roster = self.client.snapshot(), self.client.roster()
         history = self._history()
-        self._update(lambda state: state.seeded(snapshot, roster, history))
+        self._update(SessionState.seeded, snapshot, roster, history)
         return self
 
     def close(self):
@@ -306,20 +307,19 @@ class SessionFeed:
         except FEED_FAILURES:
             return ()
 
-    def _update(self, change):
+    def _update(self, change, *args):
         with self._lock:
-            self.state = change(self.state)
+            self.state = change(self.state, *args)
 
     def _on_status(self, event):
-        now = time.time()
-        self._update(lambda state: state.with_status(event.key, event.status, now))
+        self._update(SessionState.with_status, event.key, event.status, time.time())
 
     def _on_batch(self, event):
-        self._update(lambda state: state.with_batch(event.info))
+        self._update(SessionState.with_batch, event.info)
 
     def _on_line(self, event):
         line = LogLine.of(event.line, event.batch_uuid, time.time())
-        self._update(lambda state: state.with_line(event.task_key, line))
+        self._update(SessionState.with_line, event.task_key, line)
 
     def _on_ended(self, event):
         self.ended = True

@@ -61,6 +61,7 @@ class InteractiveRunner(HeadlessRunner):
         # Only the tasks of the batch get an execution record.
         store = self._execution_record_store_map.get(batch_uuid) if batch_uuid else None
         if store is not None and task.identity_key in store:
+            store.get_record(task.identity_key).runner_status = status
             store.settle(task.identity_key, status, message, context)
 
     def _track(self, batch_uuid, task, phase):

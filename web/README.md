@@ -14,7 +14,7 @@ cd winslow-sample && uv run winslow serve
 cd winslow/web && npm install && npm run dev
 ```
 
-`http://localhost:5173/` opens the UI. The dev server proxies `/ws` to `ws://127.0.0.1:8866` and
+`http://localhost:5173/` opens the UI. The dev server proxies `/ws` and `/api` to `127.0.0.1:8866` and
 presents the serve origin on the proxied hello, so the serve process needs no `WINSLOW_ORIGINS`
 entry. `WINSLOW_WS=ws://host:port npm run dev` proxies to another serve process.
 
@@ -29,10 +29,12 @@ npm run build       # type-check, then the dist into ../src/winslow/serve/static
 
 | path | holds |
 |---|---|
-| `src/protocol/` | the frames, the model types, the wire (connect, hello, requests, lanes, reconnect), the typed reads, the status tables |
+| `src/protocol/` | the frames, the model types, the wire (connect, hello, requests, lanes, reconnect), the typed reads, the REST reads of the performance history, the timeline of a batch, the status tables |
 | `src/stores/` | Pinia: `connection` (the one wire), `sessions` (the dashboard scope), `session` (one store per session id), `notices` (toasts and the client log) |
-| `src/views/` | `DashboardView` and `SessionView` |
+| `src/composables/` | the interval, the clock, `useLoader` (one abortable read that follows its input), the performance filter in the URL |
+| `src/views/` | `DashboardView`, `PerformanceView` and `SessionView` |
 | `src/components/dashboard/` | the workflow list, the start form, the session and restore rows, the force end modal |
+| `src/components/performance/` | the filters, the task and batch rows, the timeline of a batch |
 | `src/components/session/` | the tasks, history and caches panes, the overview panes, the detail modals |
 
 `src/protocol/frames.ts` lists every wire type in `FRAME_TYPES`. `tests/test_serve_web.py` compares

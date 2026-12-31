@@ -166,11 +166,15 @@ def test_second_reviewer_batch_waits_for_the_claim_of_a_producer(section, action
     first = submit(workflow, action, tasks, REVIEWERS)
     assert gate.entered.wait(5), "the first batch never checked write-texts"
     second = submit(workflow, action, tasks, REVIEWERS)
-    wait_until(
-        lambda: (
+
+    def second_batch_waits():
+        return (
             record_status(workflow, second, tasks["WriteTexts"])
             is S.WAITING_FOR_RELEASE
-        ),
+        )
+
+    wait_until(
+        second_batch_waits,
         "the second batch waits for the claim of write-texts",
     )
     assert record_status(workflow, second, tasks["CheckTexts"]) is S.READY_TO_PROCESS
@@ -196,7 +200,11 @@ def test_dependency_wait_while_the_other_batch_holds_the_dependency(section):
 
     for name in tasks:
         HOOKS[(name, "check")] = check
-        HOOKS[(name, "run")] = lambda task: ran.add(type(task).__name__)
+
+        def record_run(task):
+            ran.add(type(task).__name__)
+
+        HOOKS[(name, "run")] = record_run
     gate = Gate()
 
     def run_write_texts(task):

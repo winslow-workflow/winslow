@@ -3,6 +3,7 @@ import threading
 import time
 
 from argparse import Namespace
+from functools import partial
 
 import pytest
 
@@ -94,9 +95,11 @@ def test_concurrent_first_access_computes_once():
 
     cache = Slow()
     results = []
-    threads = [
-        threading.Thread(target=lambda: results.append(cache.value)) for _ in range(4)
-    ]
+
+    def read_value():
+        results.append(cache.value)
+
+    threads = [threading.Thread(target=read_value) for _ in range(4)]
     for thread in threads:
         thread.start()
     release.set()
@@ -292,13 +295,14 @@ def test_invalidate_does_not_deadlock_with_a_nested_computation():
     cache = Nested()
     results = {}
 
-    reader = threading.Thread(
-        target=lambda: results.setdefault("value", cache.downstream)
-    )
+    def read_downstream():
+        results.setdefault("value", cache.downstream)
+
+    reader = threading.Thread(target=read_downstream)
     reader.start()
     assert started.wait(timeout=5)
 
-    invalidator = threading.Thread(target=lambda: cache.invalidate("upstream"))
+    invalidator = threading.Thread(target=partial(cache.invalidate, "upstream"))
     invalidator.start()
     # Give the invalidator time to reach the downstream lock, then let the
     # nested computation finish. A nested drop would deadlock here.
@@ -365,9 +369,11 @@ def test_a_nested_lazy_failure_emits_one_unscoped_error(monkeypatch):
     import winslow.telemetry
 
     calls = []
-    monkeypatch.setattr(
-        winslow.telemetry, "emit_unscoped_error", lambda exc, **kw: calls.append(exc)
-    )
+
+    def record_error(exc, **kw):
+        calls.append(exc)
+
+    monkeypatch.setattr(winslow.telemetry, "emit_unscoped_error", record_error)
 
     class NestedBoom(JournalCache):
         @entry

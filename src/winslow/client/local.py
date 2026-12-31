@@ -7,6 +7,7 @@ import os
 import time
 from dataclasses import asdict
 from functools import partial
+from operator import attrgetter
 from typing import NamedTuple
 
 import psutil
@@ -306,7 +307,7 @@ class LocalSessionClient(SessionClient):
         self._require_live()
         task = self._resolve_task(task_key)
         current = self._workflow.store.current
-        dependencies = tuple(sorted(task.dependent_tasks, key=lambda dep: dep._index))
+        dependencies = tuple(sorted(task.dependent_tasks, key=attrgetter("_index")))
         return _LiveStatuses(
             task,
             dependencies,

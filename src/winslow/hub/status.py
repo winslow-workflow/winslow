@@ -5,6 +5,7 @@ import os
 import re
 import socket
 from dataclasses import asdict, dataclass, fields, replace
+from operator import attrgetter
 from pathlib import Path
 
 from winslow.client.feed import BatchView, SessionView, TaskView
@@ -89,7 +90,7 @@ class ServerStatus:
         file name that is not UTF-8: its odd bytes become question marks."""
         return json.dumps(
             {"version": FORMAT_VERSION, **asdict(self)},
-            default=lambda status: status.name,
+            default=attrgetter("name"),
             sort_keys=True,
             ensure_ascii=False,
         ).encode(errors="replace")

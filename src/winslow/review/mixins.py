@@ -7,6 +7,7 @@ adds its own can_check and check as usual.
 """
 
 import functools
+import operator
 import threading
 from pathlib import Path
 
@@ -34,10 +35,11 @@ class _Reads:
     round counts toward the limit (see Reviewer._counted_by_round)."""
 
     def __init__(self):
-        self.edges_of = functools.cache(lambda task: task._edges())
-        self.rounds_of = functools.cache(
-            lambda reviewer: reviewer._counted_by_round(self.edges_of)
-        )
+        self.edges_of = functools.cache(operator.methodcaller("_edges"))
+        self.rounds_of = functools.cache(self._read_rounds)
+
+    def _read_rounds(self, reviewer):
+        return reviewer._counted_by_round(self.edges_of)
 
 
 class Reviewer:
@@ -180,7 +182,7 @@ class Reviewer:
             else frozenset((file.fingerprint,) if file else ())
         )
         state, is_carried = review_state(
-            file, fingerprint, lambda: self._at_limit(task, reads), carried
+            file, fingerprint, functools.partial(self._at_limit, task, reads), carried
         )
         failures = open_failures(file, fingerprint)
         return file, Review(
@@ -230,7 +232,9 @@ class Reviewer:
             key: {
                 file.round
                 for before, file in zip([None, *files[key]], files[key])
-                if not self._repeats(file, before, lambda: edges_of(tasks[key]))
+                if not self._repeats(
+                    file, before, functools.partial(edges_of, tasks[key])
+                )
             }
             for key in files
         }

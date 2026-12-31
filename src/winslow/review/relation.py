@@ -186,12 +186,12 @@ def _check_content_types(reviewer):
         )
 
 
-def _attempt(read):
-    """Return (value, None) of the call, or (None, error text) when it raises.
+def _attempt(read, *args):
+    """Return (value, None) of read(*args), or (None, error text) when it raises.
     The code of a workflow and the files of a person are behind each call, and
     a fault of one pair must not hide the other pairs from the caller."""
     try:
-        return read(), None
+        return read(*args), None
     except Exception as exc:
         return None, error_text(exc)
 
@@ -209,12 +209,12 @@ def _pairs_of(producer, reviewers, reads):
 
 
 def _pair(producer, reviewer, fingerprint, reads):
-    read, read_error = _attempt(lambda: _read(producer, reviewer, fingerprint, reads))
+    read, read_error = _attempt(_read, producer, reviewer, fingerprint, reads)
     if read_error:
         return _unread_pair(producer, reviewer, read_error)
     # A gate counts the rounds only for work that did not pass. The count
     # reads each file of the reviewer, so it can fail where the state is good.
-    used, count_error = _attempt(lambda: reviewer._review_count(producer, reads))
+    used, count_error = _attempt(reviewer._review_count, producer, reads)
     limit, limit_error = _attempt(reviewer.get_max_reviews)
     return ReviewPair(
         producer=producer.identity_key,

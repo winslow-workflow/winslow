@@ -6,6 +6,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and Winslow follows [Semantic Versioning](https://semver.org/) (pre-1.0: minor
 versions may include breaking changes).
 
+## [Unreleased]
+
+### Added
+
+- A restore fills History with every stored batch of the session: its status, its user, its task outcomes,
+  its phases, its logs and the detail of each task: the attributes, the docs, the transients and the cache
+  reads. The Code tab of a restored task shows the current source. Before, a restart emptied History except for the batches left open.
+- `BatchRecord` has `schema_version`, `1` now. An incompatible change of the stored form raises it, and a load
+  translates the older records. A custom state store keeps the value and builds its records with
+  `BatchRecord.from_stored`.
+- The setting `CODE_VERSION` names the version of the deployed code, for example a git hash. Each task outcome
+  keeps the value as `code_version`, in the reads and in the state store, so timings compare across deploys.
+- Each task outcome has the `parameters` of its task, in the reads and in the state store, so timings group by
+  a parameter value.
+- Each phase of a task has `constraint_spans`: the time and the result of each constraint, and of the `can_check`,
+  `can_run` or `check` of the task. The task detail and the state store have them, so a slow phase names its slow constraint.
+- Each phase of a task has `status`, the status of the task at the end of the phase, so an error of a run stays
+  visible after a later check. The stored outcomes also have the `name`, the `index` and `is_noop` of the task.
+- `winslow serve --endpoints api` serves the times and the errors of the stored batches at `/api/performance`,
+  per task, per batch and per constraint. A state store answers it with the `load_performance` reads.
+- The web UI has a Performance tab: the median times and the error rate of each task, its past batches, and a
+  timeline of the phases and the constraints of a batch.
+- `@protected` hides the value of a property, a `cached_property`, a `transient_property` or a cache entry. The
+  UI, the served reads and the stored history show `*****`, and the task reads the real value.
+- `BatchRecord` has `error`, the message of the framework error that aborted the batch.
+- History shows a message when it has no batch, and on a batch with no stored task results. The web UI hid
+  such a batch before.
+
+### Changed
+
+- `StateStore.load_batches` replaces `load_open_batches` and returns every batch of the session. A custom
+  store also implements `load_batch_log`, `save_batch_details` and `load_batch_detail`.
+
+### Fixed
+
+- A SIGTERM, the stop signal of Kubernetes, drains the running batches of a serve process before it exits,
+  as Ctrl+C does. Before, the signal ended the process first, so a running batch restored as `INTERRUPTED`.
+
 ## [0.16.0] — 2026-12-30
 
 ### Added
@@ -22,24 +60,9 @@ versions may include breaking changes).
   by the task identity key, with the fields of `TaskOutcome` and the phase timeline of the task under
   `phases`. Every state store receives it through `save_batch`, so a database backend keeps the task
   statuses of each batch.
-- A restore fills History with every stored batch of the session: its status, its user, its task outcomes,
-  its phases, its logs and the detail of each task: the attributes, the docs, the transients and the cache
-  reads. The Code tab of a restored task shows the current source. Before, a restart emptied History except for the batches left open.
-- `@protected` hides the value of a property, a `cached_property`, a `transient_property` or a cache entry. The
-  UI, the served reads and the stored history show `*****`, and the task reads the real value.
-- `BatchRecord` has `error`, the message of the framework error that aborted the batch.
-- History shows a message when it has no batch, and on a batch with no stored task results. The web UI hid
-  such a batch before.
-
-### Changed
-
-- `StateStore.load_batches` replaces `load_open_batches` and returns every batch of the session. A custom
-  store also implements `load_batch_log`, `save_batch_details` and `load_batch_detail`.
 
 ### Fixed
 
-- A SIGTERM, the stop signal of Kubernetes, drains the running batches of a serve process before it exits,
-  as Ctrl+C does. Before, the signal ended the process first, so a running batch restored as `INTERRUPTED`.
 - A serve process that stops lands the queued state writes of every session before it exits. Before, the
   last task snapshots and the close record of a batch could stay on the queue of the writer thread, and a
   restore ran those tasks again.

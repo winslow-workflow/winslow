@@ -112,7 +112,11 @@ def test_the_scope_nests_and_resets():
 def test_a_new_thread_starts_with_no_user():
     seen = []
     with as_user("can"):
-        thread = threading.Thread(target=lambda: seen.append(current_user()))
+
+        def record_user():
+            seen.append(current_user())
+
+        thread = threading.Thread(target=record_user)
         thread.start()
         thread.join()
     assert seen == [None]

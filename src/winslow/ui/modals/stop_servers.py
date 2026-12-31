@@ -30,14 +30,16 @@ def usage(monitor, now):
     return f"unused for {age}"
 
 
+def _stale_first(monitor):
+    return not monitor.is_stale, monitor.server.label
+
+
 class StopServersModal(BaseModal):
     """Every local server, with the stale ones ticked. It dismisses with the
     URLs of the ticked servers, or None."""
 
     def __init__(self, monitors, now, *args, **kwargs):
-        self._monitors = sorted(
-            monitors, key=lambda m: (not m.is_stale, m.server.label)
-        )
+        self._monitors = sorted(monitors, key=_stale_first)
         self._now = now
         super().__init__(*args, **kwargs)
 

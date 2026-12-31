@@ -61,9 +61,12 @@ def test_full_history_reads_every_page_oldest_first(e2e_repo, monkeypatch):
     workflow, session, registry, client = checked(e2e_repo, 10)
     reads = []
     history = client.history
-    monkeypatch.setattr(
-        client, "history", lambda **kw: reads.append(kw) or history(**kw)
-    )
+
+    def recorded_history(**kw):
+        reads.append(kw)
+        return history(**kw)
+
+    monkeypatch.setattr(client, "history", recorded_history)
 
     rows = full_history(client)
 
@@ -76,7 +79,12 @@ def test_before_names_a_running_batch(e2e_repo):
     workflow, session, registry, client = checked(e2e_repo, 3)
     gate = threading.Event()
     alpha = by_name(workflow)["Alpha"]
-    alpha.check = lambda: gate.wait(5) or True
+
+    def check():
+        gate.wait(5)
+        return True
+
+    alpha.check = check
     ack = client.check_tasks(keys=(alpha.identity_key,))
     try:
         assert uuids(client.history(before=ack.batch_uuid)) == [
@@ -149,7 +157,11 @@ def test_the_websocket_carries_an_answer_over_one_mebibyte(e2e_repo, monkeypatch
     workflow, session, registry = registered(e2e_repo, "my-actions")
     task = by_name(workflow)["NeedsApproval"]
     blob = {"text": "x" * 168_000}
-    task.check = lambda: task.require_action("why", context=blob)
+
+    def check():
+        return task.require_action("why", context=blob)
+
+    task.check = check
     client = LocalSessionClient(session)
     for _ in range(8):
         ack = client.check_tasks(keys=(task.identity_key,))
@@ -178,14 +190,18 @@ def test_the_tui_refreshes_a_batch_older_than_one_page(e2e_repo):
     oldest = workflow.runner.batches[0].uuid
     alpha = by_name(workflow)["Alpha"]
     updated = []
+
+    def ignore(*args, **kwargs):
+        pass
+
     pane = SimpleNamespace(
         client=client,
         _rows={
             (oldest, alpha.identity_key): SimpleNamespace(update_outcome=updated.append)
         },
         _cards={},
-        _apply_visibility=lambda: None,
-        notify=lambda *args, **kwargs: None,
+        _apply_visibility=ignore,
+        notify=ignore,
     )
 
     asyncio.run(HistoryPane._refresh_outcomes(pane, oldest))

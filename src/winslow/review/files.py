@@ -474,6 +474,11 @@ def _change_problem(file, declared):
     return None
 
 
+def _no_limit():
+    """The at_limit of a read that asks only for a pass (see review_state)."""
+    return False
+
+
 def review_passed(
     folder, producer_key, fingerprint, edges, content_types, reviews_own_changes=False
 ):
@@ -494,7 +499,7 @@ def review_passed(
             edges, folder.path.name, types, file.fingerprint, reviews_own_changes
         )
     )
-    state, _ = review_state(file, fingerprint, lambda: False, carried)
+    state, _ = review_state(file, fingerprint, _no_limit, carried)
     return state is ReviewState.PASSED
 
 

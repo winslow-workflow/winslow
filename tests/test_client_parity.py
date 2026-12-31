@@ -16,6 +16,7 @@ import threading
 from dataclasses import fields, is_dataclass
 from enum import Enum
 from functools import partial
+from operator import attrgetter
 
 from winslow.client import LocalAppClient
 from winslow.client.websocket import RemoteAppClient
@@ -171,21 +172,29 @@ class StreamRecorder:
     # --- the deterministic scenario checkpoints --------------------------------
 
     def wait_batch_completed(self, batch_uuid):
-        wait_for(
-            lambda: any(
+
+        def batch_completed():
+            return any(
                 e.info.uuid == batch_uuid for e in self.events[BatchCompletedEvent]
-            ),
+            )
+
+        wait_for(
+            batch_completed,
             f"no batch_completed event for {batch_uuid}",
         )
 
     def wait_running(self, task_key, batch_uuid):
-        wait_for(
-            lambda: any(
+
+        def task_is_running():
+            return any(
                 e.task_key == task_key
                 and e.batch_uuid == batch_uuid
                 and e.status is TaskStatus.RUNNING
                 for e in self.events[ExecutionStatusEvent]
-            ),
+            )
+
+        wait_for(
+            task_is_running,
             "the gated task never reported RUNNING",
         )
 
@@ -234,7 +243,7 @@ def drive_scenario(app, registry, monkeypatch):
     city_keys = tuple(i.key for i in roster if i.key.startswith("load-cities"))
     refresh_key = next(i.key for i in roster if i.key.startswith("refresh-forecast"))
     recorder.read("task_detail", client.task_detail(refresh_key))
-    recorder.refusal("task_detail_unknown", lambda: client.task_detail("no-such-task"))
+    recorder.refusal("task_detail_unknown", partial(client.task_detail, "no-such-task"))
 
     recorder.read("task_log_backlog", recorder.subscribe(client, refresh_key))
 
@@ -250,15 +259,19 @@ def drive_scenario(app, registry, monkeypatch):
     load_ack = client.load_cache_entries(entries=(("weather", "forecast"),))
     assert load_ack.accepted, load_ack.reason
     recorder.read("load_ack", load_ack)
+
+    def forecast_is_warm():
+        return client.cache_value("weather", "forecast").state == "warm"
+
     wait_for(
-        lambda: client.cache_value("weather", "forecast").state == "warm",
+        forecast_is_warm,
         "the load never warmed the entry",
     )
     recorder.read("cache_value_warm", client.cache_value("weather", "forecast"))
     recorder.read("caches_after_load", client.caches())
     recorder.refusal(
         "cache_value_unknown",
-        lambda: client.cache_value("weather", "no-such-entry"),
+        partial(client.cache_value, "weather", "no-such-entry"),
     )
 
     # Stop: the gate holds the fourth task RUNNING until the stop lands.
@@ -277,7 +290,7 @@ def drive_scenario(app, registry, monkeypatch):
     recorder.read("log_tail", client.log_tail(gated_ack.batch_uuid, refresh_key))
     recorder.refusal(
         "log_tail_unknown",
-        lambda: client.log_tail(gated_ack.batch_uuid, "no-such-task"),
+        partial(client.log_tail, gated_ack.batch_uuid, "no-such-task"),
     )
     recorder.read("history", client.history())
     recorder.read(
@@ -290,10 +303,10 @@ def drive_scenario(app, registry, monkeypatch):
     )
     recorder.refusal(
         "record_detail_unknown",
-        lambda: client.record_detail("no-such-batch", refresh_key),
+        partial(client.record_detail, "no-such-batch", refresh_key),
     )
     recorder.read("apply_filter", client.apply_filter("refresh"))
-    recorder.refusal("apply_filter_broken", lambda: client.apply_filter("((broken"))
+    recorder.refusal("apply_filter_broken", partial(client.apply_filter, "((broken"))
     recorder.read("batch_options", client.batch_options())
     recorder.read("session_params", client.session_params())
 
@@ -303,7 +316,11 @@ def drive_scenario(app, registry, monkeypatch):
     assert end_ack.accepted, end_ack.reason
     recorder.read("end_ack", end_ack)
     recorder.wait_ended()
-    wait_for(lambda: client.snapshot().status == "ENDED", "the session never ENDED")
+
+    def session_has_ended():
+        return client.snapshot().status == "ENDED"
+
+    wait_for(session_has_ended, "the session never ENDED")
     recorder.read("snapshot_after_end", client.snapshot())
     recorder.read("session_rows_after_end", app.sessions())
     recorder.read("history_after_end", client.history())
@@ -319,11 +336,11 @@ def drive_scenario(app, registry, monkeypatch):
     )
     recorder.read("batch_options_after_end", client.batch_options())
     recorder.read("session_params_after_end", client.session_params())
-    recorder.refusal("roster_after_end", lambda: client.roster())
-    recorder.refusal("task_detail_after_end", lambda: client.task_detail(refresh_key))
-    recorder.gist_refusal("caches_after_end", lambda: client.caches())
+    recorder.refusal("roster_after_end", client.roster)
+    recorder.refusal("task_detail_after_end", partial(client.task_detail, refresh_key))
+    recorder.gist_refusal("caches_after_end", client.caches)
     recorder.gist_refusal(
-        "cache_value_after_end", lambda: client.cache_value("weather", "forecast")
+        "cache_value_after_end", partial(client.cache_value, "weather", "forecast")
     )
     recorder.read("run_after_end_ack", client.run_tasks(keys=(refresh_key,)))
 
@@ -348,19 +365,29 @@ def canonical_stream(recorder):
     (the session log, the cache repaints) compare as multiset and set."""
     names = recorder.names
     events = recorder.events
+
+    def execution_status(e):
+        return (names.get(e.batch_uuid, "<uuid>"), e.status.name, e.origin.name)
+
+    def log_line(e):
+        return (
+            names.get(e.batch_uuid, "<uuid>"),
+            normalize_text(e.line, names),
+        )
+
     return {
         "reads": {
             name: canonical(value, names) for name, value in recorder.reads.items()
         },
         "task_status": by_task_key(
             events[TaskStatusEvent],
-            lambda e: e.key,
-            lambda e: (e.status.name, e.origin.name),
+            attrgetter("key"),
+            attrgetter("status.name", "origin.name"),
         ),
         "execution_status": by_task_key(
             events[ExecutionStatusEvent],
-            lambda e: e.task_key,
-            lambda e: (names.get(e.batch_uuid, "<uuid>"), e.status.name, e.origin.name),
+            attrgetter("task_key"),
+            execution_status,
         ),
         "batches_created": canonical(
             [e.info for e in events[BatchCreatedEvent]], names
@@ -370,11 +397,8 @@ def canonical_stream(recorder):
         ),
         "log_lines": by_task_key(
             events[LogLineEvent],
-            lambda e: e.task_key,
-            lambda e: (
-                names.get(e.batch_uuid, "<uuid>"),
-                normalize_text(e.line, names),
-            ),
+            attrgetter("task_key"),
+            log_line,
         ),
         "session_log": sorted(
             normalize_text(e.line, names) for e in events[SessionLogEvent]

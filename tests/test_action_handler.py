@@ -199,7 +199,7 @@ def test_an_accepted_action_arrives_as_bus_events(e2e_repo):
     workflow = live_workflow(e2e_repo)
     alpha = by_name(workflow)["Alpha"]
     created = []
-    workflow.bus.subscribe(BatchCreatedEvent, lambda event: created.append(event))
+    workflow.bus.subscribe(BatchCreatedEvent, created.append)
 
     ack = submit_and_wait(workflow, run_tasks(keys=(alpha.identity_key,)))
 

@@ -349,7 +349,10 @@ def _eval_rows(task_kls, field_name, field, workflow_config):
 
     Example:
 
-        Parameter.from_tuple(lambda cfg: [(1, 2), (3, 4)])
+        def pairs(workflow_config):
+            return [(1, 2), (3, 4)]
+
+        Parameter.from_tuple(pairs)
         # rows: [(1, 2), (3, 4)]
 
     The result must be a sequence of rows. A scalar or a bare string

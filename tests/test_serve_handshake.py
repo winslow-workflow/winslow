@@ -5,6 +5,7 @@ findings; the timeout here is short, so the timeout test stays fast."""
 
 import asyncio
 import time
+from functools import partial
 
 import jwt
 import pytest
@@ -254,6 +255,27 @@ def with_claim(token, claim, value):
     return jwt.encode({**claims_of(token), claim: value}, SECRET, algorithm="HS256")
 
 
+def tampered_ticket():
+    return tampered(ticket())
+
+
+def unsigned_ticket():
+    return jwt.encode(claims_of(ticket()), None, algorithm="none")
+
+
+def ticket_without(claim):
+    return without(ticket(), claim)
+
+
+def ticket_with(claim, value):
+    return with_claim(ticket(), claim, value)
+
+
+def ticket_with_offset(claim, base, seconds):
+    """A ticket whose claim is the base claim plus the seconds."""
+    return ticket_with(claim, claims_of(ticket())[base] + seconds)
+
+
 def expired_ticket(seconds_ago=60):
     """A ticket whose exp passed: mint refuses one, so it is written by hand."""
     minted = ticket()
@@ -269,50 +291,50 @@ def rs256_ticket():
 @pytest.mark.parametrize(
     "bad, reason",
     [
-        (lambda: tampered(ticket()), "Signature verification failed"),
+        (tampered_ticket, "Signature verification failed"),
         (expired_ticket, "ticket expired - fetch a fresh one and reconnect"),
         (
-            lambda: ticket(secret="other-secret-of-thirty-two-bytes"),
+            partial(ticket, secret="other-secret-of-thirty-two-bytes"),
             "Signature verification failed",
         ),
         (
-            lambda: jwt.encode(claims_of(ticket()), None, algorithm="none"),
+            unsigned_ticket,
             "alg value is not allowed",
         ),
         (rs256_ticket, "alg value is not allowed"),
-        (lambda: without(ticket(), "sub"), 'missing the "sub" claim'),
-        (lambda: without(ticket(), "exp"), 'missing the "exp" claim'),
-        (lambda: without(ticket(), "iat"), 'missing the "iat" claim'),
-        (lambda: without(ticket(), "jti"), 'missing the "jti" claim'),
+        (partial(ticket_without, "sub"), 'missing the "sub" claim'),
+        (partial(ticket_without, "exp"), 'missing the "exp" claim'),
+        (partial(ticket_without, "iat"), 'missing the "iat" claim'),
+        (partial(ticket_without, "jti"), 'missing the "jti" claim'),
         (
-            lambda: ticket(audience="https://other-host"),
+            partial(ticket, audience="https://other-host"),
             "ticket for another server - this one is https://etl-host",
         ),
-        (lambda: with_claim(ticket(), "scope", "etl:fly"), "names no permission"),
-        (lambda: with_claim(ticket(), "scope", 7), "scope is a space separated string"),
-        (lambda: with_claim(ticket(), "scope", ""), "scope is empty"),
-        (lambda: without(ticket(), "scope"), 'missing the "scope" claim'),
-        (lambda: with_claim(ticket(), "sub", ""), "sub: "),
-        (lambda: with_claim(ticket(), "sub", "ci bot"), "'ci bot' is not a name"),
+        (partial(ticket_with, "scope", "etl:fly"), "names no permission"),
+        (partial(ticket_with, "scope", 7), "scope is a space separated string"),
+        (partial(ticket_with, "scope", ""), "scope is empty"),
+        (partial(ticket_without, "scope"), 'missing the "scope" claim'),
+        (partial(ticket_with, "sub", ""), "sub: "),
+        (partial(ticket_with, "sub", "ci bot"), "'ci bot' is not a name"),
         (
-            lambda: with_claim(ticket(), "iat", -5),
+            partial(ticket_with, "iat", -5),
             "iat: Input should be greater than or equal to 0",
         ),
         (
-            lambda: with_claim(ticket(), "exp", claims_of(ticket())["iat"]),
+            partial(ticket_with_offset, "exp", "iat", 0),
             "exp is not after iat",
         ),
         (
-            lambda: with_claim(ticket(), "role", "admin"),
+            partial(ticket_with, "role", "admin"),
             "role: Unexpected keyword argument",
         ),
         (
-            lambda: with_claim(ticket(), "nbf", claims_of(ticket())["exp"] + 1),
+            partial(ticket_with_offset, "nbf", "exp", 1),
             "not yet valid",
         ),
-        (lambda: "garbage", "Not enough segments"),
+        (partial(str, "garbage"), "Not enough segments"),
         (
-            lambda: with_claim(ticket(), "exp", claims_of(ticket())["iat"] + 7200),
+            partial(ticket_with_offset, "exp", "iat", 7200),
             "ticket lives longer than 3600s",
         ),
     ],

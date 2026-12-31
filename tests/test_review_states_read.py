@@ -223,7 +223,11 @@ def test_used_counts_the_rounds_with_failures_and_not_the_passes(story):
 
 
 def test_limit_follows_the_getter_of_the_reviewer(story, monkeypatch):
-    monkeypatch.setattr(type(story[STYLE]), "get_max_reviews", lambda self: 7)
+
+    def seven(self):
+        return 7
+
+    monkeypatch.setattr(type(story[STYLE]), "get_max_reviews", seven)
 
     limits = {reviewer: each.limit for (_, reviewer), each in pairs(story).items()}
 
@@ -330,7 +334,11 @@ def test_a_fingerprint_that_raises_stays_with_its_producer(story, monkeypatch):
 
 
 def test_a_fingerprint_that_is_not_text_gives_the_reason(story, monkeypatch):
-    monkeypatch.setattr(type(story[OUTLINE]), "review_fingerprint", lambda self: 3)
+
+    def numeric_fingerprint(self):
+        return 3
+
+    monkeypatch.setattr(type(story[OUTLINE]), "review_fingerprint", numeric_fingerprint)
 
     served = pair(story, OUTLINE, "check-outline")
 
@@ -426,12 +434,15 @@ def test_a_filter_by_reviewer_asks_no_fingerprint_of_work_it_does_not_review(
     asked = []
     producers = {type(t) for t in story.tasks.values() if isinstance(t, Producer)}
     for producer in producers:
+
+        def recorded_fingerprint(self, original=producer.review_fingerprint):
+            asked.append(str(self))
+            return original(self)
+
         monkeypatch.setattr(
             producer,
             "review_fingerprint",
-            lambda self, original=producer.review_fingerprint: (
-                asked.append(str(self)) or original(self)
-            ),
+            recorded_fingerprint,
         )
 
     answer = pairs(story, reviewer=story.key(FACTS))

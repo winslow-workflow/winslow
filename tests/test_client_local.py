@@ -371,22 +371,38 @@ def test_bus_topics_relay_the_published_payloads(e2e_repo):
     client.subscribe(BatchCompletedEvent, completed.append)
 
     ack = run_to_completion(workflow, client, alpha)
-    wait_for(lambda: created, "no batch_created event")
+
+    def batch_was_created():
+        return created
+
+    wait_for(batch_was_created, "no batch_created event")
     info = created[0].info
     assert isinstance(info, BatchInfo)
     assert info.uuid == ack.batch_uuid
-    wait_for(lambda: completed, "no batch_completed event")
+
+    def batch_was_completed():
+        return completed
+
+    wait_for(batch_was_completed, "no batch_completed event")
     assert completed[0].info.uuid == ack.batch_uuid
     assert completed[0].info.status == "FINISHED"
+
+    def alpha_has_status():
+        return any(e.key == alpha.identity_key for e in statuses)
+
     wait_for(
-        lambda: any(e.key == alpha.identity_key for e in statuses),
+        alpha_has_status,
         "no task status event for alpha",
     )
-    wait_for(
-        lambda: any(
+
+    def alpha_has_execution():
+        return any(
             e.task_key == alpha.identity_key and e.batch_uuid == ack.batch_uuid
             for e in executions
-        ),
+        )
+
+    wait_for(
+        alpha_has_execution,
         "no execution status event for alpha",
     )
 
@@ -415,8 +431,12 @@ def test_session_log_lane_emits_the_logger_lines(e2e_repo):
     lines = []
     client.subscribe(SessionLogEvent, lines.append)
     workflow.logger.warning("hello from the session logger")
+
+    def session_line_arrived():
+        return any("hello from the session logger" in e.line for e in lines)
+
     wait_for(
-        lambda: any("hello from the session logger" in e.line for e in lines),
+        session_line_arrived,
         "no session log event",
     )
     # A full log view carries the timestamped format: a timestamp prefixes
@@ -436,8 +456,12 @@ def test_cache_updated_lane_reports_the_cache_name(e2e_repo):
     client.subscribe(CacheUpdatedEvent, events.append)
     ack = client.load_cache_entries(entries=(("weather", "forecast"),))
     assert ack.accepted
+
+    def weather_was_updated():
+        return any(e.cache_name == "weather" for e in events)
+
     wait_for(
-        lambda: any(e.cache_name == "weather" for e in events),
+        weather_was_updated,
         "no cache_updated event for weather",
     )
 
@@ -460,16 +484,24 @@ def test_task_log_lane_serves_backlog_then_live_lines(e2e_repo, monkeypatch):
     client.subscribe(LogLineEvent, log_lines.append)
 
     ack = run_to_completion(workflow, client, alpha)
+
+    def task_line_arrived():
+        return any("alpha task-log hello" in e.line for e in events)
+
     wait_for(
-        lambda: any("alpha task-log hello" in e.line for e in events),
+        task_line_arrived,
         "no task log event",
     )
     assert all(e.task_key == alpha.identity_key for e in events)
-    wait_for(
-        lambda: any(
+
+    def batch_line_arrived():
+        return any(
             e.batch_uuid == ack.batch_uuid and "alpha task-log hello" in e.line
             for e in log_lines
-        ),
+        )
+
+    wait_for(
+        batch_line_arrived,
         "no log line event",
     )
 
@@ -585,8 +617,12 @@ def test_clear_cache_entries_invalidates_through_the_handler(e2e_repo):
     ack = client.clear_cache_entries(entries=(("weather", "cities"),))
     assert ack.accepted
     # The ack means "started": the handler clears on a worker thread.
+
+    def cities_is_cold():
+        return client.cache_value("weather", "cities").state == "cold"
+
     wait_for(
-        lambda: client.cache_value("weather", "cities").state == "cold",
+        cities_is_cold,
         "cities never went cold",
     )
 
@@ -607,11 +643,15 @@ def test_cache_actions_run_under_the_session_log_scope(e2e_repo, state_store):
 
     ack = client.clear_cache_entries(entries=(("weather", "cities"),))
     assert ack.accepted
-    wait_for(
-        lambda: any(
+
+    def drop_was_logged():
+        return any(
             "dropped" in line and "cities" in line
             for line in client.snapshot().session_log_backlog
-        ),
+        )
+
+    wait_for(
+        drop_was_logged,
         "the drop line never reached the session log",
     )
 
@@ -623,7 +663,11 @@ def test_end_session_publishes_session_ended_and_refuses_later_actions(e2e_repo)
     client.subscribe(SessionEndedEvent, events.append)
     ack = client.end_session()
     assert ack.accepted
-    wait_for(lambda: events, "no session_ended event")
+
+    def session_end_arrived():
+        return events
+
+    wait_for(session_end_arrived, "no session_ended event")
     assert events[0].session_id == session.session_id
     assert session.has_ended
 
@@ -839,7 +883,11 @@ def test_apply_filter_history_scope_survives_the_session_end(e2e_repo):
     run_to_completion(workflow, client, alpha)
     ack = client.end_session()
     assert ack.accepted
-    wait_for(lambda: session.has_ended, "the session never ended")
+
+    def session_has_ended():
+        return session.has_ended
+
+    wait_for(session_has_ended, "the session never ended")
 
     assert client.apply_filter("alpha", scope="history") == (alpha.identity_key,)
     with pytest.raises(RequestError, match="scope='history'"):
@@ -889,7 +937,11 @@ def test_an_ending_session_finalizes_when_its_last_batch_drains(e2e_repo):
     gate.set()
     batch.wait()
     assert workflow.session.has_ended
-    wait_for(lambda: events, "no session_ended event after the drain")
+
+    def session_end_arrived():
+        return events
+
+    wait_for(session_end_arrived, "no session_ended event after the drain")
 
 
 def test_restore_does_not_depend_on_the_argv_of_the_restoring_process(

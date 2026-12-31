@@ -1,9 +1,10 @@
 import json
 
-from dataclasses import asdict
+from dataclasses import asdict, replace
 
 import pytest
 
+from winslow import state
 from winslow.conf import import_string, settings
 from winslow.exceptions import MisconfigurationError, SerializationError
 from winslow.orchestrator import OrchestratorConfig
@@ -11,10 +12,12 @@ from winslow.model import (
     CacheReadSnapshot,
     PhaseInfo,
     RecordDetail,
+    ConstraintInfo,
     SnapshotEncoding,
     TaskInfo,
     TaskRef,
 )
+from winslow.runner.execution import PhaseSpan
 from winslow.state import (
     belongs_to_env,
     StateStore,
@@ -367,7 +370,18 @@ def test_a_stored_detail_builds_the_same_record_detail():
             docs=(("A", "text"),),
             transients=("price",),
         ),
-        phases=(PhaseInfo("run", 1.0, 2.0, 1.0),),
+        phases=(
+            PhaseInfo(
+                "runnability",
+                1.0,
+                2.0,
+                1.0,
+                constraint_spans=(
+                    ConstraintInfo("MarketOpen", 1.0, 1.5, 0.5, "passed"),
+                ),
+            ),
+            PhaseInfo("run", 2.0, 3.0, 1.0),
+        ),
         transient_snapshots={"run": {"price": "42"}},
         cache_snapshots={
             "run": (
@@ -380,3 +394,75 @@ def test_a_stored_detail_builds_the_same_record_detail():
     stored = json.loads(json.dumps(asdict(detail)))
 
     assert asdict(RecordDetail.from_stored(stored, source=None)) == asdict(detail)
+
+
+def test_a_stored_phase_without_constraint_spans_has_none():
+    stored = {"phase": "run", "started_at": 1.0, "completed_at": 2.0, "duration": 1.0}
+    assert PhaseInfo.from_stored(stored) == PhaseInfo("run", 1.0, 2.0, 1.0)
+    later = {**stored, "steps": [], "a_later_field": 1}
+    assert PhaseInfo.from_stored(later) == PhaseInfo("run", 1.0, 2.0, 1.0)
+    assert PhaseSpan.from_stored(stored).constraint_spans == ()
+
+
+def write_batch_values(state_store, values):
+    path = state_store.open_directory / SID / "batches" / "b1" / "record.json"
+    path.write_text(json.dumps(values))
+
+
+def test_a_batch_record_is_stored_with_its_schema_version(state_store):
+    state_store.save_batch(build_batch("b1"))
+
+    path = state_store.open_directory / SID / "batches" / "b1" / "record.json"
+    assert json.loads(path.read_text())["schema_version"] == 1
+
+
+def test_a_batch_from_before_the_stamp_loads(state_store):
+    record = build_batch("b1")
+    state_store.save_batch(record)
+    values = asdict(record)
+    del values["schema_version"]
+    write_batch_values(state_store, values)
+
+    assert state_store.load_batches(SID) == [record]
+
+
+def verb_to_kind(values):
+    return {**values, "kind": values["verb"]}
+
+
+def kind_to_action(values):
+    return {**values, "action": values["kind"]}
+
+
+def test_an_older_batch_is_translated_one_version_at_a_time(state_store, monkeypatch):
+    record = build_batch("b1")
+    state_store.save_batch(record)
+    values = asdict(record)
+    values["verb"] = values.pop("action")
+    write_batch_values(state_store, values)
+    monkeypatch.setattr(state, "BATCH_SCHEMA_VERSION", 3)
+    monkeypatch.setattr(
+        state,
+        "BATCH_MIGRATIONS",
+        {1: verb_to_kind, 2: kind_to_action},
+    )
+
+    (loaded,) = state_store.load_batches(SID)
+    assert loaded == replace(record, schema_version=3)
+
+
+def test_an_unknown_field_of_the_same_version_is_dropped(state_store):
+    record = build_batch("b1")
+    state_store.save_batch(record)
+    write_batch_values(state_store, {**asdict(record), "added_later": 1})
+
+    assert state_store.load_batches(SID) == [record]
+
+
+def test_a_batch_of_a_newer_version_is_left_out_with_a_reason(state_store, caplog):
+    state_store.save_batch(build_batch("b1"))
+    state_store.save_batch(build_batch("b2"))
+    write_batch_values(state_store, {**asdict(build_batch("b1")), "schema_version": 2})
+
+    assert [r.batch_uuid for r in state_store.load_batches(SID)] == ["b2"]
+    assert "upgrade winslow to read it" in caplog.text
