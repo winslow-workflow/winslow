@@ -44,6 +44,13 @@ versions may include breaking changes).
 - A SIGTERM, the stop signal of Kubernetes, drains the running batches of a serve process before it exits,
   as Ctrl+C does. Before, the signal ended the process first, so a running batch restored as `INTERRUPTED`.
 
+## [0.16.1] — 2026-12-31
+
+### Fixed
+
+- `winslow hub connect` shows the identifier options of each session beside the workflow name, so two sessions
+  of one workflow are told apart. A server publishes them from this version on.
+
 ## [0.16.0] — 2026-12-30
 
 ### Added

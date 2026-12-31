@@ -30,6 +30,8 @@ POLL_INTERVAL = 2
 HUB_INTERVAL = 10
 REFRESH_INTERVAL = 1
 NOTE_LENGTH = 100
+# A longer identifier moves the Status column off the screen.
+IDENTIFIER_LENGTH = 60
 # Fixed widths, so the columns stay in place while the text changes.
 BATCH_WIDTH = 26
 STATUS_WIDTH = 22
@@ -76,11 +78,17 @@ def batch_text(batch, now):
     return Text(f"{batch.action} {batch.status} · {ago} ago", style="dim")
 
 
+def shortened(text, length):
+    return text if len(text) <= length else f"{text[:length]}…"
+
+
 def session_text(session):
-    """The name and the start time, which tells two sessions of one workflow
-    apart."""
+    """The name, the identifier and the start time, which tell two sessions of
+    one workflow apart."""
     started = datetime.fromtimestamp(session.started_at).strftime("%d %b %H:%M")
-    return Text.assemble(session.name, (f"  {started}", "dim"))
+    identifier = shortened(session.identifier, IDENTIFIER_LENGTH)
+    parts = [(session.name, ""), (identifier, "bold"), (started, "dim")]
+    return Text("  ").join(Text(text, style) for text, style in parts if text)
 
 
 def silence_text(session, silent_for):
@@ -110,8 +118,7 @@ def session_row(monitor, session, now):
 
 
 def note_row(server, note):
-    text = note if len(note) <= NOTE_LENGTH else f"{note[:NOTE_LENGTH]}…"
-    cells = (server.label, "", "", "", text)
+    cells = (server.label, "", "", "", shortened(note, NOTE_LENGTH))
     return Row(key=server.url, cells=tuple(Text(c, style="dim") for c in cells))
 
 

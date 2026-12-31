@@ -211,6 +211,9 @@ class SessionView:
     tasks: tuple[TaskView, ...]
     # The latest open batch, or the latest batch, or None.
     batch: BatchView | None = None
+    # The identifier options of the workflow, or empty (see
+    # Workflow.identifier_suffix).
+    identifier: str = ""
 
     @classmethod
     def of(cls, info, state):
@@ -230,6 +233,7 @@ class SessionView:
             started_at=info.started_at,
             tasks=tuple(views),
             batch=None if batch is None else BatchView.of(batch),
+            identifier=info.identifier_suffix,
         )
 
     @cached_property

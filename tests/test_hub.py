@@ -33,7 +33,7 @@ from winslow.model import BatchInfo
 from winslow.orchestrator import Command, Orchestrator, OrchestratorConfig
 from winslow.session import SessionRegistry
 from winslow.task.status import TaskStatus as S
-from winslow.ui.hub import HubApp, line_text, status_counts
+from winslow.ui.hub import HubApp, line_text, session_text, status_counts
 
 from harness import TOKEN, gated_workflow, start_gated_batch
 from test_client_websocket import ServedProcess, wait_for
@@ -57,8 +57,13 @@ def view(name="etl", started_at=0.0, **statuses):
     return view_of(SessionState(statuses=statuses), name, started_at)
 
 
-def view_of(state, name="etl", started_at=0.0):
-    info = SimpleNamespace(session_id=name, display_name=name, started_at=started_at)
+def view_of(state, name="etl", started_at=0.0, identifier=""):
+    info = SimpleNamespace(
+        session_id=name,
+        display_name=name,
+        started_at=started_at,
+        identifier_suffix=identifier,
+    )
     return SessionView.of(info, state)
 
 
@@ -698,3 +703,24 @@ def test_the_cli_takes_any_number_of_urls():
         ["hub", "connect", "ws://a", "ws://b"], OrchestratorConfig()
     )
     assert config.urls == ["ws://a", "ws://b"]
+
+
+def test_the_identifier_tells_two_sessions_of_one_workflow_apart():
+    session = view_of(SessionState(), "build", identifier="story=genpei-war")
+    sent = ServerStatus("history", "vm", 1, 8866, sessions=(session,))
+    (published,) = ServerStatus.decode(sent.encode()).sessions
+    for shown in (session, published):
+        assert session_text(shown).plain.startswith("build  story=genpei-war  ")
+
+
+def test_a_long_identifier_is_cut():
+    session = view_of(SessionState(), "build", identifier="kinds=" + "x" * 500)
+    assert len(session_text(session).plain) < 100
+
+
+def test_a_status_without_an_identifier_is_readable():
+    body = ServerStatus("history", "vm", 1, 8866, sessions=(view("build"),)).encode()
+    older = body.replace(b'"identifier": "", ', b"")
+    assert older != body
+    (session,) = ServerStatus.decode(older).sessions
+    assert session.identifier == ""
