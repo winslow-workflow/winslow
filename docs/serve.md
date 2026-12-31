@@ -243,7 +243,8 @@ winslow hub connect wss://build-host   # and one more
 ```
 
 It finds the local servers from the process list and follows them as they start and stop. The upper table
-lists the sessions with running tasks or with a task that needs attention. An arrow key or a click selects a
+lists the sessions with running tasks or with a task that needs attention, each with the identifier options of
+its workflow, such as `story=alexander-the-great`. An arrow key or a click selects a
 session, the lower table then lists its tasks in workflow order, and Escape clears the selection. A
 task that has not passed shows the latest line it logged in its current batch, with the age of the line. `i`
 shows the idle sessions, which otherwise fold into one line per server, and `q` quits. The screen sends the
@@ -273,7 +274,8 @@ to this bucket: read and write for the servers, read only for the person who wat
 removes the three variables from its environment at startup, so its tasks run without them.
 
 A server keeps one object under `servers/`. It holds the name of the project directory, the host name, and
-per live session the latest batch and the tasks, each with its status and its latest log line.
+per live session the workflow with its identifier options, the latest batch and the tasks, each with its status
+and its latest log line.
 `HUB_LOG_LINES = False` in the [settings](settings.md) leaves the log lines out. The server checks for a
 change every 10 seconds, writes at least once a minute while a session is live, and removes the object when
 its last session ends or when it stops. The dashboard reads the bucket every 10 seconds while it is open. A

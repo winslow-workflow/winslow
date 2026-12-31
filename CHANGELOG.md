@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and Winslow follows [Semantic Versioning](https://semver.org/) (pre-1.0: minor
 versions may include breaking changes).
 
+## [0.16.1] — 2026-12-31
+
+### Fixed
+
+- `winslow hub connect` shows the identifier options of each session beside the workflow name, so two sessions
+  of one workflow are told apart. A server publishes them from this version on.
+
 ## [0.16.0] — 2026-12-30
 
 ### Added
