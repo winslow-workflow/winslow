@@ -9,6 +9,7 @@ import json
 import logging
 import time
 import weakref
+from contextlib import contextmanager
 from functools import cached_property
 
 import pytest
@@ -45,22 +46,24 @@ def _wait_for_store(workflow, batch, timeout=5.0):
     raise AssertionError(f"no record store for batch {batch.uuid[:8]}")
 
 
-@pytest.fixture
+@contextmanager
 def isolated_winslow_logs():
     """Restore the prod propagate=False boundary (setup_run_logging): without
-    it the pytest capture keeps records whose exc_info retains the tasks."""
+    it the pytest capture keeps records whose exc_info retains the tasks. It
+    decorates the test, because pytest attaches its capture after the fixtures."""
     loggers = [logging.getLogger(RUNS_LOGGER_NAME), logging.getLogger("winslow")]
     before = [(logger, logger.propagate) for logger in loggers]
     for logger in loggers:
         logger.propagate = False
-    yield
-    for logger, propagate in before:
-        logger.propagate = propagate
+    try:
+        yield
+    finally:
+        for logger, propagate in before:
+            logger.propagate = propagate
 
 
-def test_session_end_frees_every_task_while_history_stays(
-    e2e_repo, isolated_winslow_logs
-):
+@isolated_winslow_logs()
+def test_session_end_frees_every_task_while_history_stays(e2e_repo):
     """The test of the feature: after the session ends, no history structure
     keeps a task alive, and the batch records stay browsable as values."""
     workflow = build_workflow(e2e_repo, "my-workflow", Mode.TUI)
@@ -82,7 +85,8 @@ def test_session_end_frees_every_task_while_history_stays(
         assert all(isinstance(status, S) for status in store.values())
 
 
-def test_session_end_frees_tasks_after_a_reraise(e2e_repo, isolated_winslow_logs):
+@isolated_winslow_logs()
+def test_session_end_frees_tasks_after_a_reraise(e2e_repo):
     """A batch stores the reraise error for wait(). The session end must
     release it and keep its type and message (see ExecutionBatch.release_error)."""
     workflow = build_workflow(
@@ -102,9 +106,8 @@ def test_session_end_frees_tasks_after_a_reraise(e2e_repo, isolated_winslow_logs
     assert any(batch._error is not None for batch in batches)
 
 
-def test_session_end_frees_tasks_after_an_attribute_error(
-    e2e_repo, isolated_winslow_logs
-):
+@isolated_winslow_logs()
+def test_session_end_frees_tasks_after_an_attribute_error(e2e_repo):
     """AttributeError.obj holds the object of the failed lookup, which is the
     task. The release must detach it too (see ExecutionBatch.release_error)."""
     workflow = build_workflow(

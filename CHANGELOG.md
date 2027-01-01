@@ -6,6 +6,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and Winslow follows [Semantic Versioning](https://semver.org/) (pre-1.0: minor
 versions may include breaking changes).
 
+## [Unreleased]
+
+### Security
+
+- The `serve`, `connect` and `mcp` extras need `pyjwt` 2.15.0 or later, and the `mcp` extra needs `mcp` 2.2.0 or
+  later. The older versions have known vulnerabilities in the check of a token.
+
 ## [0.17.0] — 2027-01-01
 
 ### Added
